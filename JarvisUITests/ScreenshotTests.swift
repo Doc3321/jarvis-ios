@@ -23,25 +23,24 @@ final class ScreenshotTests: XCTestCase {
     }
 
     func test01_Tabs() {
-        let app = launch()
-        XCTAssertTrue(app.navigationBars["Inbox"].waitForExistence(timeout: 10))
-        sleep(2)
-        shot(app, "01-inbox")
+        for (i, tab) in [("Inbox", "inbox"), ("Talk", "talk"), ("Activity", "activity"), ("Plan", "plan")].enumerated() {
+            let app = launch(tab: tab.1)
+            XCTAssertTrue(app.navigationBars[tab.0].waitForExistence(timeout: 10), tab.0)
+            sleep(2)
+            shot(app, "0\(i + 1)-\(tab.1)")
+            app.terminate()
+        }
+    }
 
-        app.tabBars.buttons["Talk"].tap()
-        XCTAssertTrue(app.navigationBars["Talk"].waitForExistence(timeout: 5))
+    func test07_AlarmsAndModes() {
+        let app = launch(tab: "plan")
+        let alarms = app.buttons["plan.alarms"]
+        XCTAssertTrue(alarms.waitForExistence(timeout: 10))
+        alarms.tap()
+        XCTAssertTrue(app.navigationBars["Alarms"].waitForExistence(timeout: 5))
+        app.buttons["alarms.add"].tap()
         sleep(2)
-        shot(app, "02-talk")
-
-        app.tabBars.buttons["Activity"].tap()
-        XCTAssertTrue(app.navigationBars["Activity"].waitForExistence(timeout: 5))
-        sleep(2)
-        shot(app, "03-activity")
-
-        app.tabBars.buttons["Plan"].tap()
-        XCTAssertTrue(app.navigationBars["Plan"].waitForExistence(timeout: 5))
-        sleep(2)
-        shot(app, "04-plan")
+        shot(app, "14-alarm-editor")
     }
 
     func test02_Decision() {

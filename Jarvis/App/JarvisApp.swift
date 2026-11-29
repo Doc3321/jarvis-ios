@@ -26,6 +26,9 @@ struct RootView: View {
     @State private var showControl = Config.demo && ProcessInfo.processInfo.environment["JARVIS_CONTROL"] == "1"
     @State private var inbox = InboxModel()
     @State private var call: CallTarget?
+    @State private var alarms = AlarmStore.shared
+    @State private var router = AppRouter.shared
+    @State private var quickVoice = VoiceSession()
 
     var body: some View {
         Group {
@@ -41,6 +44,20 @@ struct RootView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .jarvisOpenCall)) { n in
             if let id = n.userInfo?["id"] as? String { call = CallTarget(id: id) }
+        }
+        .fullScreenCover(isPresented: Binding(get: { signedIn && alarms.pending != nil && alarms.alarm(alarms.pending!.alarmId) != nil }, set: { _ in })) {
+            if let p = alarms.pending, let a = alarms.alarm(p.alarmId) {
+                WakeMissionView(alarm: a) { alarms.pending = nil }
+            }
+        }
+        .fullScreenCover(isPresented: Binding(get: { signedIn && router.destination == .dock }, set: { if !$0 { router.destination = nil } })) {
+            DockModeView()
+        }
+        .sheet(isPresented: Binding(get: { signedIn && router.destination == .voice }, set: { if !$0 { router.destination = nil; quickVoice.cancel() } })) {
+            VoiceSheet(voice: quickVoice)
+                .presentationDetents([.medium, .large])
+                .presentationBackground(.clear)
+                .task { await quickVoice.start() }
         }
         .fullScreenCover(item: $call) { c in
             NavigationStack {

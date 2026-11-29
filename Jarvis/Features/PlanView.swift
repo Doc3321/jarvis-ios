@@ -11,6 +11,21 @@ struct PlanView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
+                    NavigationLink(value: Route.alarms) {
+                        Card {
+                            HStack {
+                                Image(systemName: "alarm.fill").font(.title2).foregroundStyle(Theme.accent)
+                                VStack(alignment: .leading) {
+                                    Text("Mission alarms").font(.headline).foregroundStyle(.primary)
+                                    Text(AlarmStore.shared.alarms.first(where: \.enabled).map { "\($0.timeText) · \($0.mission.title)" } ?? "Wake up only after push-ups or a scan").font(.subheadline).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("plan.alarms")
                     SectionHeader(title: "Today")
                     let cs = (today.value?.commitments ?? []).sorted { $0.startUtc < $1.startUtc }
                     if cs.isEmpty {

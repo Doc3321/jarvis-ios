@@ -5,7 +5,7 @@ enum Config {
     /// The Jarvis server: chosen at sign-in (saved on the phone), or baked in at build time from the JARVIS_HOST secret.
     /// Never hard-coded in source.
     static var baseURL: URL {
-        if let saved = UserDefaults.standard.string(forKey: "serverURL"), let u = URL(string: saved), u.host != nil { return u }
+        if let saved = Config.shared.string(forKey: "serverURL"), let u = URL(string: saved), u.host != nil { return u }
         if let s = Bundle.main.object(forInfoDictionaryKey: "JarvisBaseURL") as? String, let u = URL(string: s), let h = u.host, !h.isEmpty, !h.contains("$") { return u }
         return URL(string: "https://jarvis.invalid")!
     }
@@ -14,10 +14,14 @@ enum Config {
         var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if !s.contains("://") { s = "https://" + s }
         guard let u = URL(string: s), u.scheme == "https", let h = u.host, h.contains(".") else { return false }
-        UserDefaults.standard.set("https://" + h + (u.port.map { ":\($0)" } ?? ""), forKey: "serverURL")
+        Config.shared.set("https://" + h + (u.port.map { ":\($0)" } ?? ""), forKey: "serverURL")
         return true
     }
     static let demo = ProcessInfo.processInfo.arguments.contains("-demo")
+    /// Shared with the widgets / Control Center extension (same sign-in, same server).
+    static let appGroup = "group.com.doc3321.jarvis"
+    static let shared = UserDefaults(suiteName: appGroup) ?? .standard
+    static let cookies: HTTPCookieStorage = HTTPCookieStorage.sharedCookieStorage(forGroupContainerIdentifier: appGroup)
 }
 
 struct APIError: LocalizedError, Sendable {
@@ -64,7 +68,7 @@ final class API: Sendable {
 
     private init() {
         let c = URLSessionConfiguration.default
-        c.httpCookieStorage = .shared
+        c.httpCookieStorage = Config.cookies
         c.httpCookieAcceptPolicy = .always
         c.httpShouldSetCookies = true
         c.timeoutIntervalForRequest = 60
@@ -127,11 +131,11 @@ final class API: Sendable {
     /// True when a session cookie for Jarvis exists (the server is still the judge: a 401 signs out).
     var hasSession: Bool {
         if Config.demo { return true }
-        return (HTTPCookieStorage.shared.cookies(for: Config.baseURL) ?? []).contains { $0.name == "jarvis_session" && ($0.expiresDate ?? .distantFuture) > Date() }
+        return (Config.cookies.cookies(for: Config.baseURL) ?? []).contains { $0.name == "jarvis_session" && ($0.expiresDate ?? .distantFuture) > Date() }
     }
 
     func signOutLocally() {
-        for c in HTTPCookieStorage.shared.cookies(for: Config.baseURL) ?? [] { HTTPCookieStorage.shared.deleteCookie(c) }
+        for c in Config.cookies.cookies(for: Config.baseURL) ?? [] { Config.cookies.deleteCookie(c) }
     }
 }
 

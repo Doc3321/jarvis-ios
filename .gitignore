@@ -2,3 +2,5 @@ Jarvis.xcodeproj/
 build/
 Jarvis/Info.plist
 Jarvis/Jarvis.entitlements
+Widgets/Info.plist
+Widgets/JarvisWidgets.entitlements

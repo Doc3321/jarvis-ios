@@ -26,7 +26,7 @@ struct TalkView: View {
                             EmptyState(symbol: "bubble.left.and.text.bubble.right", title: "Say anything", detail: "Ask, tell him to do something, or tap the orb and just talk.")
                         }
                         ForEach(all) { m in Bubble(m: m).id(m.id) }
-                        if sending.contains(where: { $0.isOwner }) { TypingDots().frame(maxWidth: .infinity, alignment: .leading) }
+                        if sending.contains(where: { $0.id.hasPrefix("local-") }) { TypingDots().frame(maxWidth: .infinity, alignment: .leading) }
                         Color.clear.frame(height: 1).id("bottom")
                     }
                     .padding(.horizontal, 14)

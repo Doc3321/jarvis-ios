@@ -37,6 +37,9 @@ struct ControlView: View {
                     NavigationLink(value: Route.routines) { Label("Routines", systemImage: "clock.arrow.circlepath") }
                     NavigationLink(value: Route.agent) { Label("Agent tasks", systemImage: "globe") }
                     NavigationLink(value: Route.browser) { Label("Agent browser", systemImage: "safari") }
+                    NavigationLink(value: Route.alarms) { Label("Mission alarms", systemImage: "alarm") }
+                    NavigationLink(value: Route.minimal) { Label("Minimal phone", systemImage: "iphone.slash") }
+                    Button { dismiss(); AppRouter.shared.open(.dock) } label: { Label("Dock mode (clap to talk)", systemImage: "hands.clap") }
                 } header: { Text("What he does") }
 
                 Section("Who he is") {

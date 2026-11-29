@@ -71,6 +71,6 @@ struct WebContainer: UIViewRepresentable {
 enum WebCookies {
     @MainActor
     static func sync(into store: WKHTTPCookieStore) async {
-        for c in HTTPCookieStorage.shared.cookies(for: Config.baseURL) ?? [] { await store.setCookie(c) }
+        for c in Config.cookies.cookies(for: Config.baseURL) ?? [] { await store.setCookie(c) }
     }
 }

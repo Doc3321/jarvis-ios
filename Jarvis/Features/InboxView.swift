@@ -72,6 +72,7 @@ final class InboxModel {
         async let b: Void = tasks.load()
         async let c: Void = actions.load()
         _ = await (a, b, c)
+        if let t = tasks.value { AgentActivities.sync(t) }
     }
 }
 
@@ -170,9 +171,9 @@ struct InboxCard: View {
                 Text(title).font(.headline)
                 Text(detail).font(.subheadline).foregroundStyle(.secondary)
                 HStack(spacing: 10) {
-                    NavigationLink(value: Route.browser) { Label("Open browser", systemImage: "safari").frame(maxWidth: .infinity) }
+                    NavigationLink(value: Route.browser) { Label("Browser", systemImage: "safari").lineLimit(1).frame(maxWidth: .infinity) }
                         .buttonStyle(.glassProminent)
-                    Button { act("Thanks: the agent continues") { try await API.shared.post("/api/agent-tasks/\(taskId)/help-done") } } label: { Text("Done, continue").frame(maxWidth: .infinity) }
+                    Button { act("Thanks: the agent continues") { try await API.shared.post("/api/agent-tasks/\(taskId)/help-done") } } label: { Text("Done, continue").lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity) }
                         .buttonStyle(.glass)
                 }
                 .controlSize(.large)
@@ -222,6 +223,8 @@ enum Route: Hashable {
     case memory
     case persona
     case mission
+    case alarms
+    case minimal
     case web(String, String)
 
     @MainActor @ViewBuilder
@@ -236,6 +239,8 @@ enum Route: Hashable {
         case .memory: MemoryView()
         case .persona: PersonaView()
         case .mission: MissionView()
+        case .alarms: AlarmsView()
+        case .minimal: MinimalModeView()
         case .web(let path, let title): WebScreen(path: path, title: title)
         }
     }
