@@ -35,7 +35,7 @@ struct RootView: View {
             if signedIn {
                 tabs
             } else {
-                LoginView { withAnimation { signedIn = true } }
+                LoginView { withAnimation { signedIn = true }; Task { await Notifications.requestAndRegister() } }
             }
         }
         .overlay { ToastOverlay() }
@@ -58,6 +58,9 @@ struct RootView: View {
                 .presentationDetents([.medium, .large])
                 .presentationBackground(.clear)
                 .task { await quickVoice.start() }
+        }
+        .sheet(isPresented: Binding(get: { signedIn && router.destination == .browser }, set: { if !$0 { router.destination = nil } })) {
+            NavigationStack { BrowserView().toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { router.destination = nil } } } }
         }
         .fullScreenCover(item: $call) { c in
             NavigationStack {

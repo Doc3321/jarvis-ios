@@ -116,7 +116,8 @@ final class AlarmStore {
     private func reschedule(_ a: MissionAlarm) async {
         cancelSystem(a.id)
         guard a.enabled else { return }
-        guard authorized || (await authorize()) else { lastError = "Allow Alarms for Jarvis in Settings."; return }
+        let ok = authorized ? true : await authorize()
+        guard ok else { lastError = "Allow Alarms for Jarvis in Settings."; return }
         let time = Alarm.Schedule.Relative.Time(hour: a.hour, minute: a.minute)
         let recurrence: Alarm.Schedule.Relative.Recurrence = a.weekdays.isEmpty ? .never : .weekly(a.weekdays.sorted().compactMap(Self.weekday))
         do {

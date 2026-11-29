@@ -1,0 +1,62 @@
+import UIKit
+import UserNotifications
+
+/// Jarvis notifications with buttons. APPROVAL: Approve / Deny right from the lock screen (Approve needs the phone
+/// unlocked; high-risk actions still need Face ID in the app, so those open Jarvis). HELP: "Done, continue" after
+/// you've solved a CAPTCHA or signed in for the agent.
+enum Notifications {
+    static func register() {
+        let approve = UNNotificationAction(identifier: "APPROVE", title: "Approve", options: [.authenticationRequired], icon: UNNotificationActionIcon(systemImageName: "checkmark"))
+        let deny = UNNotificationAction(identifier: "DENY", title: "Deny", options: [.destructive], icon: UNNotificationActionIcon(systemImageName: "xmark"))
+        let done = UNNotificationAction(identifier: "HELP_DONE", title: "Done, continue", options: [.authenticationRequired], icon: UNNotificationActionIcon(systemImageName: "checkmark.circle"))
+        let openBrowser = UNNotificationAction(identifier: "OPEN_BROWSER", title: "Open the browser", options: [.foreground], icon: UNNotificationActionIcon(systemImageName: "safari"))
+        UNUserNotificationCenter.current().setNotificationCategories([
+            UNNotificationCategory(identifier: "APPROVAL", actions: [approve, deny], intentIdentifiers: []),
+            UNNotificationCategory(identifier: "HELP", actions: [openBrowser, done], intentIdentifiers: []),
+        ])
+    }
+
+    static func requestAndRegister() async {
+        let granted = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+        if granted { await MainActor.run { UIApplication.shared.registerForRemoteNotifications() } }
+    }
+
+    /// Runs a notification button. Returns quickly; iOS gives a few seconds in the background.
+    static func handle(action: String, userInfo: [AnyHashable: Any]) async {
+        let actionId = userInfo["actionId"] as? String
+        let taskId = userInfo["taskId"] as? String
+        do {
+            switch action {
+            case "APPROVE":
+                guard let actionId else { return }
+                do {
+                    try await API.shared.post("/api/actions/\(actionId)/approve")
+                    await confirm("Approved")
+                } catch let e as APIError where e.code == "passkey_required" {
+                    await confirm("This one needs Face ID: open Jarvis to approve it.")
+                }
+            case "DENY":
+                guard let actionId else { return }
+                try await Approvals.deny(actionId, reason: "denied from a notification")
+                await confirm("Denied")
+            case "HELP_DONE":
+                guard let taskId else { return }
+                try await API.shared.post("/api/agent-tasks/\(taskId)/help-done")
+                await confirm("Thanks: the agent continues")
+            case "OPEN_BROWSER":
+                await MainActor.run { AppRouter.shared.open(.browser) }
+            default:
+                break
+            }
+        } catch {
+            await confirm("Couldn't do that: \(error.localizedDescription)")
+        }
+    }
+
+    private static func confirm(_ text: String) async {
+        let c = UNMutableNotificationContent()
+        c.title = "Jarvis"
+        c.body = text
+        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: c, trigger: nil))
+    }
+}
