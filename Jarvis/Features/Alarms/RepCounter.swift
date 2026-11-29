@@ -13,11 +13,11 @@ final class RepCounter: NSObject {
     private(set) var hint = "Put the phone where it can see your whole upper body"
     let session = AVCaptureSession()
 
-    private let mission: Mission
+    private let mission: WakeMission
     private let queue = DispatchQueue(label: "jarvis.reps")
     nonisolated(unsafe) private var tracker = Tracker()
 
-    init(mission: Mission) {
+    init(mission: WakeMission) {
         self.mission = mission
         super.init()
     }

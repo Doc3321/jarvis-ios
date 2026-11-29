@@ -64,7 +64,7 @@ struct AlarmEditor: View {
                 }
                 Section("Mission to turn it off") {
                     Picker("Mission", selection: $alarm.mission) {
-                        ForEach(Mission.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                        ForEach(WakeMission.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
                     }
                     if alarm.mission == .pushups || alarm.mission == .squats {
                         Stepper("\(alarm.reps) reps", value: $alarm.reps, in: 5...100, step: 5)

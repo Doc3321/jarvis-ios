@@ -11,7 +11,7 @@ import SwiftUI
 /// mission in the app (push-ups counted by the camera, scanning the registered barcode, or a math fallback) cancels them.
 ///
 /// State machine per wake-up: scheduled → ringing → (mission in progress) → done | (stopped → backup ringing …).
-enum Mission: String, Codable, CaseIterable, Identifiable, Sendable {
+enum WakeMission: String, Codable, CaseIterable, Identifiable, Sendable {
     case pushups, squats, barcode, math
     var id: String { rawValue }
     var title: String {
@@ -37,7 +37,7 @@ struct MissionAlarm: Codable, Identifiable, Hashable, Sendable {
     var hour = 7
     var minute = 0
     var weekdays: Set<Int> = [1, 2, 3, 4, 5]          // Calendar weekday numbers: 1 = Sunday … 7 = Saturday
-    var mission: Mission = .pushups
+    var mission: WakeMission = .pushups
     var reps = 20
     var barcode: String?                               // the code to scan, registered at setup
     var label = "Wake up"
