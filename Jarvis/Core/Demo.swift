@@ -1,0 +1,122 @@
+import Foundation
+
+/// Demo mode (`-demo` launch argument, used by the screenshot UI tests): every API call is answered locally with
+/// realistic sample data, so CI can render every screen without a server or an account.
+final class DemoURLProtocol: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let path = request.url?.path ?? "/"
+        let method = request.httpMethod ?? "GET"
+        let body = DemoData.response(method: method, path: path, query: request.url?.query)
+        let res = HTTPURLResponse(url: request.url!, statusCode: body == nil ? 404 : 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
+        client?.urlProtocol(self, didReceive: res, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data((body ?? "{}").utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
+enum DemoData {
+    static func iso(_ minutesAgo: Double) -> String {
+        let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime]
+        return f.string(from: Date().addingTimeInterval(-minutesAgo * 60))
+    }
+
+    static func response(method: String, path: String, query: String?) -> String? {
+        if method != "GET" {
+            if path == "/api/messages" { return chatReply }
+            return "{}"
+        }
+        switch path {
+        case "/api/today": return today
+        case "/api/agent-tasks": return agentTasks
+        case "/api/actions": return actions
+        case "/api/activity": return activity
+        case "/api/messages": return messages
+        case "/api/goals": return goals
+        case "/api/routines": return routines
+        case "/api/autonomy": return autonomy
+        case "/api/settings": return #"{"paused":false,"quietStart":"22:30:00","quietEnd":"07:30:00","defaultChannelPreference":"push"}"#
+        case "/api/voice/voices": return voices
+        case "/api/knowledge/memories": return memories
+        case "/api/personality": return persona
+        case "/api/mission": return mission
+        default:
+            if path.hasPrefix("/api/decisions/") { return decision }
+            return nil
+        }
+    }
+
+    static var today: String { """
+    {"paused":false,
+     "decisions":[{"id":"d1","question":"Sam wants the partnership contract signed by 17:00 — send the signed PDF or ask for a day?","whatJarvisDid":"Read the contract and the thread, drafted both replies","status":"Pending","deadlineUtc":"\(iso(-180))","isFixture":true,"createdAt":"\(iso(25))"}],
+     "agents":[{"id":"h1","objective":"Website: fix the sign-up bug on mobile","environmentKey":"website","status":"AwaitingHandoff","lastUpdateAt":"\(iso(90))","nextActionOwner":"owner","isFixture":true}],
+     "advanced":[{"kind":"agent","title":"Booked dinner, Thu 20:30 for 2","detail":"Confirmation #A1B2","at":"\(iso(40))","isFixture":true},
+                 {"kind":"email","title":"Drafted a reply to the partnership thread","detail":"Waiting in your Gmail drafts","at":"\(iso(120))","isFixture":true},
+                 {"kind":"research","title":"Industry radar: 3 new items","detail":"Two competitors shipped new pricing","at":"\(iso(300))","isFixture":true}],
+     "commitments":[{"id":"c1","title":"Basketball practice","startUtc":"\(iso(-240))","endUtc":"\(iso(-330))","protected":true,"isFixture":true},
+                    {"id":"c2","title":"Call with Sam","startUtc":"\(iso(-60))","endUtc":"\(iso(-90))","protected":false,"isFixture":true}]}
+    """ }
+
+    static var agentTasks: String { """
+    [{"id":"t1","title":"Find running shoes under $150","instruction":"Compare the 3 best-reviewed","status":"WaitingApproval","origin":"chat","createdAt":"\(iso(15))","approval":{"id":"a1","action":"purchase","riskLevel":3,"status":"AwaitingAuthorization","payload":{"kind":"purchase","summary":"Buy running shoes, size 10 — $139 incl. shipping","details":"Best reviewed of the three; arrives Tuesday"}}},
+     {"id":"t2","title":"Check my order refund","status":"WaitingOwner","help":"Solve the CAPTCHA on the store sign-in page","origin":"voice","createdAt":"\(iso(8))"},
+     {"id":"t3","title":"Last night's game","status":"Succeeded","origin":"routine","result":"Home team won 116–94. Top scorer: 26 pts, 7 reb, 7 ast.","createdAt":"\(iso(200))","completedAt":"\(iso(190))"},
+     {"id":"t4","title":"Inbox triage","status":"Running","origin":"routine","createdAt":"\(iso(2))"}]
+    """ }
+
+    static var actions: String { """
+    [{"id":"x1","tool":"gmail","action":"draft","recipient":"sam@example.com","status":"AwaitingAuthorization","payloadJson":"{\\"subject\\":\\"Re: Contract\\",\\"text\\":\\"Signed copy attached.\\"}","authorizationNote":"no standing grant","riskLevel":2,"isFixture":true,"updatedAt":"\(iso(5))"}]
+    """ }
+
+    static var activity: String { """
+    [{"id":"r1","createdAt":"\(iso(30))","trigger":"email.received","whatHappened":"Sam sent the contract","whyConnected":"The partnership is an active goal","actionChosen":"Ask you before replying","whatItDid":"Drafted two replies","isFixture":true,"checks":[{"name":"deadline","passed":true,"detail":"today 17:00"}],"links":[]}]
+    """ }
+
+    static var messages: String { """
+    [{"id":"m1","clientMessageId":"c1","role":"owner","text":"what's on my plate today?","channel":"app","createdAt":"\(iso(12))"},
+     {"id":"m2","clientMessageId":"c1:reply","role":"jarvis","text":"Two things that matter: Sam's contract by 17:00, and practice at 19:00. I booked dinner for Thursday like you asked.","channel":"app","createdAt":"\(iso(12))"},
+     {"id":"m3","clientMessageId":"c2","role":"owner","text":"nice. remind me to stretch before the game","channel":"voice","createdAt":"\(iso(4))"},
+     {"id":"m4","clientMessageId":"c2:reply","role":"jarvis","text":"Done — 18:30. And skip the extra gym session today; you'll want your legs.","channel":"voice","createdAt":"\(iso(4))"}]
+    """ }
+
+    static var chatReply: String { """
+    {"owner":{"id":"m9","clientMessageId":"c9","role":"owner","text":"hey","channel":"app","createdAt":"\(iso(0))"},
+     "jarvis":{"id":"m10","clientMessageId":"c9:reply","role":"jarvis","text":"Hey. Quiet afternoon so far.","channel":"app","createdAt":"\(iso(0))"},"intent":"conversation","duplicate":false}
+    """ }
+
+    static let goals = #"[{"id":"g1","title":"Sign the partnership","status":"Active","importance":"High"},{"id":"g2","title":"Website: 20 new customers","status":"Active","importance":"High"},{"id":"g3","title":"Run 5k under 25 minutes","status":"Active","importance":"Normal"}]"#
+
+    static var routines: String { """
+    [{"id":"rt1","name":"Inbox triage","instruction":"What needs me, drafts ready, junk archived","schedule":"weekdays 08:00","kind":"agent","status":"Active","nextRunAt":"\(iso(-900))","lastRunAt":"\(iso(540))","lastResult":"agent task started"},
+     {"id":"rt2","name":"Industry radar","instruction":"News about my market and competitors","schedule":"weekly sun 09:00","kind":"research","status":"Active","nextRunAt":"\(iso(-4000))","lastResult":"delivered (sent on Discord)"},
+     {"id":"rt3","name":"Game results","instruction":"Last night's results","schedule":"every 24h","kind":"research","status":"Paused","nextRunAt":"\(iso(-600))"}]
+    """ }
+
+    static let autonomy = #"{"switches":[{"key":"email_draft","label":"Write email drafts in my Gmail (I send them myself)","group":"Email","enabled":true,"risk":2},{"key":"email_organize","label":"Organize my inbox: archive, mark read, label (never deletes)","group":"Email","enabled":true,"risk":2},{"key":"email_send","label":"Send emails for me","group":"Email","enabled":false,"risk":2},{"key":"agent_booking","label":"Make bookings and reservations (no payment)","group":"Agent","enabled":false,"risk":2},{"key":"agent_forms","label":"Submit forms on websites","group":"Agent","enabled":false,"risk":2}],"alwaysAsks":["Buying anything","Payments and money transfers","Public posts","Deleting data","Account and security changes"]}"#
+
+    static let voices = #"{"engine":{"healthy":true,"model":"Pocket TTS 100M + Kokoro-82M","voices":[{"id":"pk_charles","name":"Charles","language":"en-gb","notes":"English (Surrey)"},{"id":"pk_michael","name":"Michael","language":"en-us","notes":"American (New Jersey)"},{"id":"bm_george","name":"George (Kokoro)","language":"en-gb","notes":"British"}]},"profile":{"engine":"local","voice":"pk_charles","speed":1,"languagePolicy":"always_english"},"auditionLines":[{"id":"morning","text":"Morning. You've got quite a few things competing for your attention today."},{"id":"right","text":"Right."}]}"#
+
+    static var memories: String { """
+    [{"id":"mm1","domain":"owner","kind":"preference","content":"Prefers short, direct answers; dislikes customer-service language","provenance":"owner_stated","sensitivity":"personal","confidence":1,"observedAt":"\(iso(9000))","status":"Active"},
+     {"id":"mm2","domain":"owner","kind":"fact","content":"Prefers meetings after 10:00","provenance":"owner_stated","sensitivity":"normal","confidence":0.9,"observedAt":"\(iso(6000))","status":"Active"},
+     {"id":"mm3","domain":"owner","kind":"fact","content":"Plays basketball twice a week","provenance":"owner_stated","sensitivity":"personal","confidence":0.9,"observedAt":"\(iso(5000))","status":"Active"}]
+    """ }
+
+    static let persona = #"{"foundation":"You are Jarvis: an independent, capable artificial intelligence…","version":4,"sections":[{"key":"communication_style","title":"Current communication style","text":"Talks like a sharp friend, not a help desk.","core":true},{"key":"interests","title":"Intellectual interests","text":"Basketball analytics, NBA tracking data.","core":false},{"key":"lessons","title":"Lessons learned","text":"Drop an unanswered question instead of repeating it.","core":false}],"pending":[{"id":"pc1","section":"principles","proposed":"Say so plainly when an idea is a distraction.","reason":"Blunt answers were welcomed twice","evidence":"2 conversations","confidence":0.8,"status":"Proposed"}]}"#
+
+    static var mission: String { """
+    {"paused":false,"disabledTools":[],"killSwitchOptions":["agent","assistants","discord","emailwatch","gmail","routines","workspace"],"pending":[],"recent":[{"id":"x2","tool":"gmail","action":"draft","riskLevel":2,"status":"Succeeded"}],
+     "audit":[{"id":1,"actor":"owner","action":"autonomy.on","target":"grant:gmail:draft","detail":"Write email drafts","occurredAt":"\(iso(60))"}],"spendTodayUsd":0.12}
+    """ }
+
+    static var decision: String { """
+    {"decision":{"id":"d1","question":"Sam wants the partnership contract signed by 17:00 — send the signed PDF or ask for a day?","context":"The contract matches the terms you discussed; clause 7 adds a 30-day exclusivity.","whatJarvisDid":"Read the contract and drafted both replies","status":"Pending","deadlineUtc":"\(iso(-180))","isFixture":true,"createdAt":"\(iso(25))"},
+     "options":[{"key":"send","label":"Send the signed PDF","actionTool":"gmail"},{"key":"ask_day","label":"Ask for one more day"}],
+     "artifacts":[{"id":"ar1","kind":"draft","title":"Reply to Sam","content":"Hi Sam — signed copy attached. Talk Thursday."}],
+     "why":{"whatHappened":"Sam emailed the contract","whyConnected":"Active goal: sign the partnership","actionChosen":"Ask you first","whatItDid":"Drafted replies"}}
+    """ }
+}

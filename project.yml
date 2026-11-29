@@ -1,0 +1,67 @@
+# XcodeGen spec. CI generates the Xcode project (`xcodegen`) on a GitHub macOS runner; see .github/workflows/ios.yml.
+name: Jarvis
+options:
+  bundleIdPrefix: com.doc3321
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: "$(JARVIS_TEAM_ID)"
+    JARVIS_HOST: ""
+    CODE_SIGN_STYLE: Automatic
+    TARGETED_DEVICE_FAMILY: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    SWIFT_STRICT_CONCURRENCY: minimal
+targets:
+  Jarvis:
+    type: application
+    platform: iOS
+    sources: [Jarvis]
+    info:
+      path: Jarvis/Info.plist
+      properties:
+        CFBundleDisplayName: Jarvis
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        UILaunchScreen: {}
+        UIBackgroundModes: [voip, audio, remote-notification]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        NSMicrophoneUsageDescription: Jarvis listens while you talk to him and during calls.
+        NSSpeechRecognitionUsageDescription: Jarvis turns what you say into text so he can answer.
+        NSFaceIDUsageDescription: Face ID confirms high-risk approvals.
+        ITSAppUsesNonExemptEncryption: false
+        JarvisBaseURL: https://$(JARVIS_HOST)
+    entitlements:
+      path: Jarvis/Jarvis.entitlements
+      properties:
+        aps-environment: production
+        com.apple.developer.associated-domains: ["webcredentials:$(JARVIS_HOST)"]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.doc3321.jarvis
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+  JarvisUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [JarvisUITests]
+    dependencies:
+      - target: Jarvis
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.doc3321.jarvis.uitests
+        TEST_TARGET_NAME: Jarvis
+schemes:
+  Jarvis:
+    build:
+      targets:
+        Jarvis: all
+        JarvisUITests: [test]
+    test:
+      targets: [JarvisUITests]
+    archive:
+      config: Release

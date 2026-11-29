@@ -1,0 +1,111 @@
+name: iOS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      testflight:
+        description: "Sign and upload to TestFlight"
+        type: boolean
+        default: false
+
+# Only the owner's pushes and manual runs build. No pull_request trigger: secrets never reach forks.
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build + screenshots (simulator)
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1); [ -n "$XC" ] || XC=/Applications/Xcode.app
+          sudo xcode-select -s "$XC"; xcodebuild -version
+      - name: Generate project
+        run: brew install xcodegen >/dev/null && xcodegen generate
+      - name: Pick simulator
+        id: sim
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];c=[x for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")];c.sort(key=lambda x:("Pro" not in x["name"],x["name"]));print(c[0]["udid"])')
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"; xcrun simctl list devices | grep "$UDID"
+      - name: Build and run UI screenshots
+        run: |
+          mkdir -p build
+          set -o pipefail
+          xcodebuild test -project Jarvis.xcodeproj -scheme Jarvis -destination "id=${{ steps.sim.outputs.udid }}" \
+            -resultBundlePath build/Tests.xcresult CODE_SIGNING_ALLOWED=NO JARVIS_TEAM_ID= 2>&1 | tee build/xcodebuild.log | xcbeautify || true
+          grep -E "error:|\*\* TEST|\*\* BUILD" build/xcodebuild.log | tail -40
+          grep -q "\*\* TEST SUCCEEDED \*\*" build/xcodebuild.log
+      - name: Export screenshots
+        if: always()
+        run: |
+          mkdir -p build/shots
+          xcrun xcresulttool export attachments --path build/Tests.xcresult --output-path build/shots >/dev/null 2>&1 || true
+          ls build/shots | head -50
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-screenshots
+          path: |
+            build/shots
+            build/xcodebuild.log
+          retention-days: 14
+
+  testflight:
+    name: Sign + upload to TestFlight
+    needs: build
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.testflight }}
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      JARVIS_HOST: ${{ secrets.JARVIS_HOST }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode
+        run: |
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1); [ -n "$XC" ] || XC=/Applications/Xcode.app
+          sudo xcode-select -s "$XC"; xcodebuild -version
+      - name: App Store Connect key
+        run: |
+          [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ] && [ -n "$APPLE_TEAM_ID" ] && [ -n "$JARVIS_HOST" ] || { echo "Missing secrets ASC_KEY_ID / ASC_ISSUER_ID / APPLE_TEAM_ID / ASC_KEY_P8 / JARVIS_HOST"; exit 1; }
+          mkdir -p ~/private_keys && printf '%s' "${{ secrets.ASC_KEY_P8 }}" > ~/private_keys/AuthKey_${ASC_KEY_ID}.p8
+      - name: Generate project
+        run: brew install xcodegen >/dev/null && xcodegen generate
+      - name: Archive (signed, automatic signing via API key)
+        run: |
+          set -o pipefail
+          xcodebuild archive -project Jarvis.xcodeproj -scheme Jarvis -configuration Release -destination "generic/platform=iOS" \
+            -archivePath build/Jarvis.xcarchive -allowProvisioningUpdates \
+            -authenticationKeyPath ~/private_keys/AuthKey_${ASC_KEY_ID}.p8 -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            JARVIS_TEAM_ID="$APPLE_TEAM_ID" JARVIS_HOST="$JARVIS_HOST" CURRENT_PROJECT_VERSION="${{ github.run_number }}" | xcbeautify
+      - name: Upload to TestFlight
+        run: |
+          cat > build/ExportOptions.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          EOF
+          set -o pipefail
+          xcodebuild -exportArchive -archivePath build/Jarvis.xcarchive -exportOptionsPlist build/ExportOptions.plist -exportPath build/export \
+            -allowProvisioningUpdates -authenticationKeyPath ~/private_keys/AuthKey_${ASC_KEY_ID}.p8 -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" | xcbeautify
+      - name: Clean up key
+        if: always()
+        run: rm -rf ~/private_keys
