@@ -225,6 +225,7 @@ enum Route: Hashable {
     case mission
     case alarms
     case minimal
+    case context
     case web(String, String)
 
     @MainActor @ViewBuilder
@@ -241,6 +242,7 @@ enum Route: Hashable {
         case .mission: MissionView()
         case .alarms: AlarmsView()
         case .minimal: MinimalModeView()
+        case .context: PhoneContextView()
         case .web(let path, let title): WebScreen(path: path, title: title)
         }
     }

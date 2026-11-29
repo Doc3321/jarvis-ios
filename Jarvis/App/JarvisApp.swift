@@ -95,6 +95,9 @@ struct RootView: View {
             ControlView { API.shared.signOutLocally(); withAnimation { signedIn = false } }
         }
         .task {
+            if !Config.demo { Places.shared.startMonitoring(); await HealthSync.shared.syncIfDue() }
+        }
+        .task {
             // Keeps the tab badge current even when Inbox isn't the visible tab.
             while !Task.isCancelled {
                 await inbox.load()

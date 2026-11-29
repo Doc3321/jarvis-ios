@@ -4,3 +4,5 @@ Jarvis/Info.plist
 Jarvis/Jarvis.entitlements
 Widgets/Info.plist
 Widgets/JarvisWidgets.entitlements
+ShareExtension/Info.plist
+ShareExtension/JarvisShare.entitlements

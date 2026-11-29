@@ -24,6 +24,8 @@ targets:
     dependencies:
       - target: JarvisWidgets
         embed: true
+      - target: JarvisShare
+        embed: true
     info:
       path: Jarvis/Info.plist
       properties:
@@ -38,6 +40,9 @@ targets:
         NSFaceIDUsageDescription: Face ID confirms high-risk approvals.
         NSCameraUsageDescription: Jarvis counts your alarm push-ups and scans barcodes, on the phone only.
         NSAlarmKitUsageDescription: Jarvis sets your wake-up alarms.
+        NSHealthShareUsageDescription: Jarvis reads a daily summary of your sleep, steps and workouts to plan your day.
+        NSLocationWhenInUseUsageDescription: Jarvis saves your places (home, gym) so he knows when you arrive.
+        NSLocationAlwaysAndWhenInUseUsageDescription: Jarvis notices when you arrive at or leave your saved places, even when the app is closed.
         ITSAppUsesNonExemptEncryption: false
         NSSupportsLiveActivities: true
         JarvisBaseURL: https://$(JARVIS_HOST)
@@ -47,6 +52,8 @@ targets:
         aps-environment: production
         com.apple.developer.associated-domains: ["webcredentials:$(JARVIS_HOST)"]
         com.apple.security.application-groups: [group.com.doc3321.jarvis]
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.doc3321.jarvis
@@ -77,6 +84,36 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.doc3321.jarvis.widgets
+        SKIP_INSTALL: YES
+  JarvisShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - ShareExtension
+      - Jarvis/Core/API.swift
+      - Jarvis/Core/Models.swift
+      - Jarvis/Core/Demo.swift
+    info:
+      path: ShareExtension/Info.plist
+      properties:
+        CFBundleDisplayName: Jarvis
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        JarvisBaseURL: https://$(JARVIS_HOST)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsText: true
+    entitlements:
+      path: ShareExtension/JarvisShare.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.doc3321.jarvis]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.doc3321.jarvis.share
         SKIP_INSTALL: YES
   JarvisUITests:
     type: bundle.ui-testing

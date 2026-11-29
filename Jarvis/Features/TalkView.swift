@@ -7,6 +7,7 @@ struct TalkView: View {
     @State private var sending: [Message] = []
     @State private var voice = VoiceSession()
     @State private var voiceOpen = false
+    @State private var looking = false
     @FocusState private var focused: Bool
     @Binding var showControl: Bool
 
@@ -39,7 +40,13 @@ struct TalkView: View {
             .safeAreaInset(edge: .bottom) { composer }
             .navigationTitle("Talk")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ControlButton(show: $showControl) }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { looking = true } label: { Image(systemName: "doc.viewfinder") }.accessibilityLabel("Look: scan and ask")
+                }
+                ControlButton(show: $showControl)
+            }
+            .sheet(isPresented: $looking) { LookView() }
             .live(messages, every: 12)
             .sheet(isPresented: $voiceOpen, onDismiss: { voice.cancel(); Task { await messages.load() } }) {
                 VoiceSheet(voice: voice)
