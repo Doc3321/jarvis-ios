@@ -124,6 +124,18 @@ final class API: Sendable {
         try await send(request("PUT", path, body: body))
     }
 
+    func patch(_ path: String, _ body: any Encodable & Sendable) async throws {
+        try await send(request("PATCH", path, body: body))
+    }
+
+    /// For calls that legitimately take minutes (a full AI answer from Claude/ChatGPT, starting a hand-off).
+    func postSlow<T: Decodable & Sendable>(_ path: String, _ body: any Encodable & Sendable, as: T.Type = T.self, timeout: TimeInterval = 600) async throws -> T {
+        var r = request("POST", path, body: body)
+        r.timeoutInterval = timeout
+        let data = try await send(r)
+        return try API.decoder.decode(T.self, from: data)
+    }
+
     func delete(_ path: String) async throws {
         try await send(request("DELETE", path))
     }

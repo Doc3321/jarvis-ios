@@ -55,7 +55,7 @@ struct PlanView: View {
                     if !gs.isEmpty {
                         SectionHeader(title: "Goals", count: gs.count)
                         ForEach(gs) { g in
-                            NavigationLink(value: Route.web("/goals/\(g.id)", g.title)) {
+                            NavigationLink(value: Route.goal(g.id)) {
                                 Card {
                                     HStack {
                                         Text(g.title).font(.headline).foregroundStyle(.primary).multilineTextAlignment(.leading)

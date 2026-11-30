@@ -195,7 +195,7 @@ struct InboxCard: View {
             }
 
         case .handoff(let h):
-            NavigationLink(value: Route.web("/handoff/\(h.id)", "Handoff")) {
+            NavigationLink(value: Route.assignment(h.id)) {
                 Card(tint: Theme.accent) {
                     Label("Your move · \(h.environmentKey)", systemImage: "arrow.triangle.branch").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
                     Text(h.objective).font(.headline).foregroundStyle(.primary).multilineTextAlignment(.leading)
@@ -226,7 +226,9 @@ enum Route: Hashable {
     case alarms
     case minimal
     case context
-    case web(String, String)
+    case aiChats, goals, knowledge, actionsHistory, apps, codeHandoffs, workspaceTasks, calls
+    case goal(String)
+    case assignment(String)
 
     @MainActor @ViewBuilder
     var view: some View {
@@ -243,7 +245,16 @@ enum Route: Hashable {
         case .alarms: AlarmsView()
         case .minimal: MinimalModeView()
         case .context: PhoneContextView()
-        case .web(let path, let title): WebScreen(path: path, title: title)
+        case .aiChats: AIChatsView()
+        case .goals: GoalsListView()
+        case .knowledge: KnowledgeView()
+        case .actionsHistory: ActionHistoryView()
+        case .apps: AppsView()
+        case .codeHandoffs: CodeHandoffsView()
+        case .workspaceTasks: WorkspaceTasksView()
+        case .calls: CallsSettingsView()
+        case .goal(let id): GoalDetailView(id: id)
+        case .assignment(let id): AssignmentView(id: id)
         }
     }
 }

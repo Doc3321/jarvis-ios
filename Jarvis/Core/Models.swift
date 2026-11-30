@@ -72,6 +72,9 @@ struct AgentTask: Codable, Sendable, Identifiable, Hashable {
     let createdAt: Date
     let completedAt: Date?
     let approval: Approval?
+    var parentTaskId: String? = nil
+    var notesLog: String? = nil
+    var updatedAt: Date? = nil
 
     var isOpen: Bool { ["Queued", "Running", "WaitingApproval", "WaitingOwner"].contains(status) }
     var statusLabel: String {

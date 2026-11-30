@@ -16,7 +16,7 @@ struct ActivityView: View {
                     let open = (tasks.value ?? []).filter(\.isOpen)
                     if !open.isEmpty {
                         SectionHeader(title: "Working on", count: open.count)
-                        ForEach(open) { t in NavigationLink(value: Route.agent) { TaskCard(t: t) }.buttonStyle(.plain) }
+                        ForEach(open) { t in NavigationLink { AgentThreadView(threadId: t.id) } label: { TaskCard(t: t) }.buttonStyle(.plain) }
                     }
                     let adv = today.value?.advanced ?? []
                     if !adv.isEmpty {
@@ -37,7 +37,7 @@ struct ActivityView: View {
                     let done = (tasks.value ?? []).filter { !$0.isOpen }.prefix(12)
                     if !done.isEmpty {
                         SectionHeader(title: "Agent results")
-                        ForEach(Array(done)) { t in NavigationLink(value: Route.agent) { TaskCard(t: t) }.buttonStyle(.plain) }
+                        ForEach(Array(done)) { t in NavigationLink { AgentThreadView(threadId: t.id) } label: { TaskCard(t: t) }.buttonStyle(.plain) }
                     }
                     if let r = runs.value, !r.isEmpty {
                         SectionHeader(title: "Why he acted")
@@ -158,45 +158,6 @@ struct NewTaskSheet: View {
     }
 }
 
-/// The agent's tasks with their live log, cancel, and approvals.
-struct AgentView: View {
-    @State private var tasks = Resource<[AgentTask]>("/api/agent-tasks")
-    @State private var selected: String?
-
-    var body: some View {
-        List {
-            if let e = tasks.error, tasks.value == nil { ErrorBanner(text: e) }
-            ForEach(tasks.value ?? []) { t in
-                VStack(alignment: .leading, spacing: 8) {
-                    TaskCard(t: t)
-                    if let a = t.approval, t.status == "WaitingApproval" {
-                        HStack(spacing: 10) {
-                            Button("Approve") { Task { await Toaster.shared.run("Approved") { try await Approvals.approve(a.id) } } }
-                                .buttonStyle(.glassProminent).tint(Theme.ok).frame(maxWidth: .infinity)
-                            Button("Deny") { Task { await Toaster.shared.run("Denied — the agent stops that step") { try await Approvals.deny(a.id, reason: "denied in the iPhone app") } } }
-                                .buttonStyle(.glass).frame(maxWidth: .infinity)
-                        }
-                    }
-                    HStack {
-                        Button(selected == t.id ? "Hide log" : "Show log") { selected = selected == t.id ? nil : t.id }.font(.caption)
-                        Spacer()
-                        if t.isOpen {
-                            Button("Cancel", role: .destructive) { Task { await Toaster.shared.run("Cancelled") { try await API.shared.post("/api/agent-tasks/\(t.id)/cancel") } } }.font(.caption)
-                        }
-                    }
-                    .buttonStyle(.borderless)
-                    if selected == t.id { TaskLog(id: t.id) }
-                }
-                .listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
-            }
-        }
-        .listStyle(.plain)
-        .navigationTitle("Agent")
-        .live(tasks, every: 6)
-    }
-}
-
 struct TaskLog: View {
     struct Log: Decodable, Sendable { let log: String; let status: String }
     let id: String
@@ -222,8 +183,62 @@ struct TaskLog: View {
 }
 
 /// The agent's own Chromium on the server, live (noVNC page). The owner signs in or solves a CAPTCHA here himself.
+/// The agent's own Chromium on the server. Native around a live view: status, "Jarvis needs you" cards and Restart are
+/// native; only the live screen (the remote browser's video stream, with Take over / keyboard) is the streamed page.
 struct BrowserView: View {
+    @State private var tasks = Resource<[AgentTask]>("/api/agent-tasks")
+    @State private var status = Resource<JSONValue>("/api/workspace/browser")
+    @State private var reloadKey = 0
+
+    private var needsYou: [AgentTask] { (tasks.value ?? []).filter { $0.status == "WaitingOwner" && $0.help != nil } }
+    private var stateText: String {
+        if status.value?["switchedOff"] == .bool(true) { return "Switched off in Mission Control" }
+        return status.value?["browser"]?["state"]?.string.map { $0.capitalized } ?? "Connecting…"
+    }
+
     var body: some View {
-        WebScreen(path: "/ai/browser", title: "Agent browser")
+        VStack(spacing: 10) {
+            ForEach(needsYou) { t in
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("Jarvis needs you", systemImage: "hand.raised.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.waiting)
+                    Text(t.help ?? "").font(.subheadline.weight(.semibold))
+                    Text("Tap Take over in the live view, do it yourself, then continue. Jarvis never types passwords or solves CAPTCHAs.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Button { Task { await Toaster.shared.run("Thanks: the agent continues") { try await API.shared.post("/api/agent-tasks/\(t.id)/help-done") } } } label: {
+                        Text("Done, continue").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glassProminent)
+                }
+                .padding(14)
+                .background(.background.secondary, in: .rect(cornerRadius: 20, style: .continuous))
+            }
+            WebContainer(path: "/ai/browser?embed=1")
+                .id(reloadKey)
+                .clipShape(.rect(cornerRadius: 18, style: .continuous))
+        }
+        .padding(.horizontal, 10)
+        .padding(.bottom, 6)
+        .navigationTitle("Agent browser")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                VStack(spacing: 0) {
+                    Text("Agent browser").font(.headline)
+                    Text(stateText).font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button { reloadKey += 1 } label: { Label("Reconnect the live view", systemImage: "arrow.clockwise") }
+                    Button(role: .destructive) {
+                        Task { await Toaster.shared.run("Restarting the browser") { try await API.shared.post("/api/workspace/browser/restart") }; reloadKey += 1 }
+                    } label: { Label("Restart the browser", systemImage: "power") }
+                } label: { Image(systemName: "ellipsis.circle") }
+            }
+        }
+        .live(every: 4) {
+            async let a: Void = tasks.load(); async let b: Void = status.load()
+            _ = await (a, b)
+        }
     }
 }

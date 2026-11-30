@@ -47,20 +47,21 @@ struct ControlView: View {
                     NavigationLink(value: Route.voice) { Label("Voice", systemImage: "waveform") }
                     NavigationLink(value: Route.persona) { Label("Personality", systemImage: "person.crop.circle") }
                     NavigationLink(value: Route.memory) { Label("Memory", systemImage: "brain") }
-                    NavigationLink(value: Route.web("/control/knowledge", "Knowledge")) { Label("Knowledge", systemImage: "books.vertical") }
+                    NavigationLink(value: Route.goals) { Label("Goals", systemImage: "target") }
+                    NavigationLink(value: Route.knowledge) { Label("Knowledge", systemImage: "books.vertical") }
                 }
 
                 Section("Safety") {
                     NavigationLink(value: Route.mission) { Label("Mission control", systemImage: "shield.lefthalf.filled") }
-                    NavigationLink(value: Route.web("/control/actions", "Actions")) { Label("Action history", systemImage: "list.bullet.rectangle") }
+                    NavigationLink(value: Route.actionsHistory) { Label("Action history", systemImage: "list.bullet.rectangle") }
                 }
 
                 Section("Connections") {
-                    NavigationLink(value: Route.web("/control/apps", "Apps")) { Label("Apps & accounts", systemImage: "app.connected.to.app.below.fill") }
-                    NavigationLink(value: Route.web("/ai", "AI chats")) { Label("AI chats", systemImage: "bubble.left.and.bubble.right") }
-                    NavigationLink(value: Route.web("/ai/handoff", "Handoffs")) { Label("Code handoffs", systemImage: "arrow.triangle.branch") }
-                    NavigationLink(value: Route.web("/ai/tasks", "Workspace")) { Label("Workspace tasks", systemImage: "terminal") }
-                    NavigationLink(value: Route.web("/control/voice", "Calls")) { Label("Calls & phone", systemImage: "phone") }
+                    NavigationLink(value: Route.apps) { Label("Apps & accounts", systemImage: "app.connected.to.app.below.fill") }
+                    NavigationLink(value: Route.aiChats) { Label("AI chats", systemImage: "bubble.left.and.bubble.right") }
+                    NavigationLink(value: Route.codeHandoffs) { Label("Code handoffs", systemImage: "arrow.triangle.branch") }
+                    NavigationLink(value: Route.workspaceTasks) { Label("Workspace tasks", systemImage: "terminal") }
+                    NavigationLink(value: Route.calls) { Label("Calls & phone", systemImage: "phone") }
                 }
 
                 Section {
