@@ -7,6 +7,7 @@ enum InboxItem: Identifiable, Hashable {
     case browser(taskId: String, title: String, detail: String, at: Date)
     case uncertain(actionId: String, title: String, detail: String, at: Date)
     case handoff(HandoffAgent)
+    case ask(OwnerAsk)
 
     var id: String {
         switch self {
@@ -15,6 +16,7 @@ enum InboxItem: Identifiable, Hashable {
         case .browser(let t, _, _, _): "b:\(t)"
         case .uncertain(let a, _, _, _): "u:\(a)"
         case .handoff(let h): "h:\(h.id)"
+        case .ask(let a): "k:\(a.id)"
         }
     }
 
@@ -23,12 +25,17 @@ enum InboxItem: Identifiable, Hashable {
         case .decision(let d): d.createdAt
         case .approval(_, _, _, _, _, let at), .browser(_, _, _, let at), .uncertain(_, _, _, let at): at
         case .handoff(let h): h.lastUpdateAt
+        case .ask(let a): a.createdAt
         }
     }
 
-    var hasDeadline: Bool { if case .decision(let d) = self { return d.deadlineUtc != nil }; return false }
+    var hasDeadline: Bool {
+        if case .decision(let d) = self { return d.deadlineUtc != nil }
+        if case .ask(let a) = self { return a.timeSensitive }
+        return false
+    }
 
-    static func build(today: Today?, tasks: [AgentTask]?, actions: [ExternalAction]?) -> [InboxItem] {
+    static func build(today: Today?, tasks: [AgentTask]?, actions: [ExternalAction]?, asks: [OwnerAsk]? = nil) -> [InboxItem] {
         var items: [InboxItem] = []
         let taskApprovals = Set((tasks ?? []).compactMap { $0.approval?.id })
         for d in today?.decisions ?? [] { items.append(.decision(d)) }
@@ -50,6 +57,8 @@ enum InboxItem: Identifiable, Hashable {
             }
         }
         for h in today?.agents ?? [] where h.nextActionOwner == "owner" { items.append(.handoff(h)) }
+        // Attention-broker asks without a native card above (Claude Code, sign-ins, reconnects); snoozed ones stay hidden.
+        for a in asks ?? [] where !a.nativeCard && a.status != "Snoozed" { items.append(.ask(a)) }
         return items.sorted { x, y in
             if x.hasDeadline != y.hasDeadline { return x.hasDeadline }
             return x.at > y.at
@@ -62,8 +71,9 @@ final class InboxModel {
     let today = Resource<Today>("/api/today")
     let tasks = Resource<[AgentTask]>("/api/agent-tasks")
     let actions = Resource<[ExternalAction]>("/api/actions")
+    let asks = Resource<[OwnerAsk]>("/api/asks")
 
-    var items: [InboxItem] { InboxItem.build(today: today.value, tasks: tasks.value, actions: actions.value) }
+    var items: [InboxItem] { InboxItem.build(today: today.value, tasks: tasks.value, actions: actions.value, asks: asks.value) }
     var loaded: Bool { today.value != nil }
     var error: String? { today.error ?? tasks.error ?? actions.error }
 
@@ -71,7 +81,8 @@ final class InboxModel {
         async let a: Void = today.load()
         async let b: Void = tasks.load()
         async let c: Void = actions.load()
-        _ = await (a, b, c)
+        async let d: Void = asks.load()
+        _ = await (a, b, c, d)
         if let t = tasks.value { AgentActivities.sync(t) }
     }
 }
@@ -194,6 +205,9 @@ struct InboxCard: View {
                 .disabled(busy)
             }
 
+        case .ask(let a):
+            AskCard(ask: a)
+
         case .handoff(let h):
             NavigationLink(value: Route.assignment(h.id)) {
                 Card(tint: Theme.accent) {
@@ -267,5 +281,86 @@ struct ControlButton: ToolbarContent {
                 .accessibilityLabel("Control")
                 .accessibilityIdentifier("control.open")
         }
+    }
+}
+
+/// One attention-broker ask: a Claude Code permission (Approve / Deny; Face ID for push, deploy, delete), a sign-in
+/// (the link opens in Safari on this phone; passwords and codes are typed there, never to Jarvis), or "waiting for you".
+struct AskCard: View {
+    let ask: OwnerAsk
+    @State private var busy = false
+    @Environment(\.openURL) private var openURL
+
+    private var tint: Color { ask.timeSensitive ? Theme.urgent : Theme.accent }
+    private var label: String {
+        if ask.isPermission { return ask.needsPasskey ? "Claude Code needs your OK · Face ID" : "Claude Code needs your OK" }
+        if ask.isSignIn { return "Sign in on this phone" }
+        if ask.kind == "cc_waiting" { return "Claude Code is waiting" }
+        return "Jarvis needs you"
+    }
+    private var symbol: String { ask.isPermission ? (ask.needsPasskey ? "faceid" : "hand.raised.fill") : ask.isSignIn ? "key.fill" : "terminal.fill" }
+
+    var body: some View {
+        Card(tint: tint) {
+            HStack {
+                Label(label, systemImage: symbol).font(.caption.weight(.semibold)).foregroundStyle(tint)
+                Spacer()
+                Text(ask.createdAt.ago).font(.caption).foregroundStyle(.tertiary)
+            }
+            Text(ask.title).font(.headline)
+            if let detail = ask.detail, !detail.isEmpty {
+                if ask.isPermission {
+                    Text(detail).font(.system(.footnote, design: .monospaced)).foregroundStyle(.secondary).lineLimit(6)
+                        .environment(\.layoutDirection, .leftToRight)
+                } else {
+                    Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
+                }
+            }
+            if ask.isSignIn {
+                Text("Opens \(ask.urlHost ?? "the page") in Safari. Type passwords and codes there, never to Jarvis.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 10) {
+                if ask.isPermission {
+                    Button { act(ask.needsPasskey ? "Approved with Face ID" : "Approved") { try await Asks.answer(ask, "approve") } } label: {
+                        Label("Approve", systemImage: ask.needsPasskey ? "faceid" : "checkmark").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glassProminent).tint(Theme.ok)
+                    .accessibilityIdentifier("inbox.ask.approve")
+                    Button { act("Denied") { try await Asks.answer(ask, "deny") } } label: { Label("Deny", systemImage: "xmark").frame(maxWidth: .infinity) }
+                        .buttonStyle(.glass)
+                } else if ask.isSignIn {
+                    if let s = ask.url, let url = URL(string: s) {
+                        Button {
+                            openURL(url)
+                            Task { try? await Asks.acknowledge(ask.id) }
+                        } label: { Label("Open", systemImage: "safari").frame(maxWidth: .infinity) }
+                        .buttonStyle(.glassProminent)
+                    }
+                    Button { act("Thanks") { try await Asks.answer(ask, "done") } } label: { Text("Done").frame(maxWidth: .infinity) }
+                        .buttonStyle(.glass)
+                } else if ask.options.contains("done") {
+                    Button { act("Marked done") { try await Asks.answer(ask, "done") } } label: { Text("Done").frame(maxWidth: .infinity) }
+                        .buttonStyle(.glassProminent)
+                }
+                Menu {
+                    Button("Later (30 min)", systemImage: "clock") { act("Snoozed for 30 minutes") { try await Asks.snooze(ask.id) } }
+                    if ask.isPermission {
+                        Button("Answer on the PC", systemImage: "desktopcomputer") { act("Left for the PC prompt") { try await Asks.cancel(ask.id) } }
+                    } else if ask.options.contains("dismiss") {
+                        Button("Dismiss", systemImage: "xmark.circle") { act("Dismissed") { try await Asks.answer(ask, "dismiss") } }
+                    }
+                } label: { Image(systemName: "ellipsis").frame(minWidth: 36, minHeight: 36) }
+                .buttonStyle(.glass)
+                .accessibilityLabel("More")
+            }
+            .controlSize(.large)
+            .disabled(busy)
+        }
+    }
+
+    private func act(_ success: String, _ work: @escaping () async throws -> Void) {
+        busy = true
+        Task { await Toaster.shared.run(success, work); busy = false }
     }
 }

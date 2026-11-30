@@ -10,9 +10,19 @@ enum Notifications {
         let deny = UNNotificationAction(identifier: "DENY", title: "Deny", options: [.destructive], icon: UNNotificationActionIcon(systemImageName: "xmark"))
         let done = UNNotificationAction(identifier: "HELP_DONE", title: "Done, continue", options: [.authenticationRequired], icon: UNNotificationActionIcon(systemImageName: "checkmark.circle"))
         let openBrowser = UNNotificationAction(identifier: "OPEN_BROWSER", title: "Open the browser", options: [.foreground], icon: UNNotificationActionIcon(systemImageName: "safari"))
+        // Attention broker asks (askId in the payload). High-risk Claude Code approvals answer passkey_required here, and
+        // the owner is told to open Jarvis for Face ID. Sign-in links open in Safari on this phone, never inside Jarvis.
+        let askApprove = UNNotificationAction(identifier: "ASK_APPROVE", title: "Approve", options: [.authenticationRequired], icon: UNNotificationActionIcon(systemImageName: "checkmark"))
+        let askDeny = UNNotificationAction(identifier: "ASK_DENY", title: "Deny", options: [.destructive], icon: UNNotificationActionIcon(systemImageName: "xmark"))
+        let askLater = UNNotificationAction(identifier: "ASK_LATER", title: "Later", options: [], icon: UNNotificationActionIcon(systemImageName: "clock"))
+        let askOpen = UNNotificationAction(identifier: "ASK_OPEN", title: "Open sign-in page", options: [.foreground, .authenticationRequired], icon: UNNotificationActionIcon(systemImageName: "safari"))
+        let askDone = UNNotificationAction(identifier: "ASK_DONE", title: "Done", options: [.authenticationRequired], icon: UNNotificationActionIcon(systemImageName: "checkmark.circle"))
         UNUserNotificationCenter.current().setNotificationCategories([
             UNNotificationCategory(identifier: "APPROVAL", actions: [approve, deny], intentIdentifiers: []),
             UNNotificationCategory(identifier: "HELP", actions: [openBrowser, done], intentIdentifiers: []),
+            UNNotificationCategory(identifier: "ASK_APPROVE", actions: [askApprove, askDeny, askLater], intentIdentifiers: []),
+            UNNotificationCategory(identifier: "ASK_SIGNIN", actions: [askOpen, askDone, askLater], intentIdentifiers: []),
+            UNNotificationCategory(identifier: "ASK_INFO", actions: [askDone, askLater], intentIdentifiers: []),
         ])
     }
 
@@ -25,6 +35,7 @@ enum Notifications {
     static func handle(action: String, userInfo: [AnyHashable: Any]) async {
         let actionId = userInfo["actionId"] as? String
         let taskId = userInfo["taskId"] as? String
+        let askId = userInfo["askId"] as? String
         do {
             switch action {
             case "APPROVE":
@@ -45,6 +56,26 @@ enum Notifications {
                 await confirm("Thanks: the agent continues")
             case "OPEN_BROWSER":
                 await MainActor.run { AppRouter.shared.open(.browser) }
+            case "ASK_APPROVE", "ASK_DENY", "ASK_DONE":
+                guard let askId else { return }
+                let answer = action == "ASK_APPROVE" ? "approve" : action == "ASK_DENY" ? "deny" : "done"
+                do {
+                    try await API.shared.post("/api/asks/\(askId)/answer", ["answer": answer, "via": "push"])
+                    await confirm(answer == "approve" ? "Approved" : answer == "deny" ? "Denied" : "Thanks")
+                } catch let e as APIError where e.code == "passkey_required" {
+                    await confirm("This one needs Face ID: open Jarvis to approve it.")
+                }
+            case "ASK_LATER":
+                guard let askId else { return }
+                try await API.shared.post("/api/asks/\(askId)/snooze", ["minutes": 30])
+                await confirm("Snoozed for 30 minutes")
+            case "ASK_OPEN":
+                guard let askId else { return }
+                let ask = try await API.shared.get("/api/asks/\(askId)", as: OwnerAsk.self)
+                if let s = ask.url, let url = URL(string: s), url.scheme == "https" || url.scheme == "http" {
+                    try? await API.shared.post("/api/asks/\(askId)/ack")
+                    await MainActor.run { UIApplication.shared.open(url) }
+                }
             default:
                 break
             }

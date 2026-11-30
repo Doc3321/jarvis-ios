@@ -20,6 +20,33 @@ enum Approvals {
     }
 }
 
+/// Answers to attention-broker asks (Claude Code permissions, sign-ins, "waiting"). A tap is Tap proof; asks that need
+/// the passkey (push / deploy / delete) run Face ID bound to that exact ask. Saying no never needs Face ID.
+enum Asks {
+    static func answer(_ ask: OwnerAsk, _ answer: String, note: String? = nil) async throws {
+        var body = ["answer": answer, "via": "app"]
+        if let note, !note.isEmpty { body["note"] = note }
+        do {
+            try await API.shared.post("/api/asks/\(ask.id)/answer", body)
+        } catch let e as APIError where e.code == "passkey_required" {
+            try await PasskeyApprover().answerAsk(ask.id, answer: answer)
+        }
+    }
+
+    static func snooze(_ id: String, minutes: Int = 30) async throws {
+        try await API.shared.post("/api/asks/\(id)/snooze", ["minutes": minutes])
+    }
+
+    /// "On the PC": Jarvis stops holding the request, so Claude Code shows its own prompt there.
+    static func cancel(_ id: String) async throws {
+        try await API.shared.post("/api/asks/\(id)/cancel")
+    }
+
+    static func acknowledge(_ id: String) async throws {
+        try await API.shared.post("/api/asks/\(id)/ack")
+    }
+}
+
 private struct Options: Decodable, Sendable {
     struct Cred: Decodable, Sendable { let id: String }
     struct Inner: Decodable, Sendable { let challenge: String; let rpId: String?; let allowCredentials: [Cred]? }
@@ -32,7 +59,27 @@ final class PasskeyApprover: NSObject, ASAuthorizationControllerDelegate, ASAuth
     private var continuation: CheckedContinuation<ASAuthorizationPlatformPublicKeyCredentialAssertion, Error>?
 
     func approve(_ actionId: String) async throws {
-        let o: Options = try await API.shared.post("/api/actions/\(actionId)/approve/options", as: Options.self)
+        let (handle, credential) = try await runAssertion("/api/actions/\(actionId)/approve/options")
+        let body = try JSONSerialization.data(withJSONObject: ["handle": handle, "credential": credential])
+        var r = API.shared.request("POST", "/api/actions/\(actionId)/approve/passkey")
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = body
+        try await API.shared.send(r)
+    }
+
+    /// Face ID for one attention-broker ask; the server binds the challenge to the ask's exact content.
+    func answerAsk(_ askId: String, answer: String) async throws {
+        let (handle, credential) = try await runAssertion("/api/asks/\(askId)/answer/options")
+        let body = try JSONSerialization.data(withJSONObject: ["handle": handle, "credential": credential, "answer": answer])
+        var r = API.shared.request("POST", "/api/asks/\(askId)/answer/passkey")
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = body
+        try await API.shared.send(r)
+    }
+
+    /// Runs one WebAuthn assertion for the challenge issued at `optionsPath`. Returns the handle and the credential JSON.
+    private func runAssertion(_ optionsPath: String) async throws -> (String, [String: Any]) {
+        let o: Options = try await API.shared.post(optionsPath, as: Options.self)
         guard let challenge = Data(base64URL: o.options.challenge) else { throw APIError(status: 0, code: "bad_challenge", message: "Bad passkey challenge") }
         let rp = o.options.rpId ?? Config.baseURL.host!
         let provider = ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: rp)
@@ -55,11 +102,7 @@ final class PasskeyApprover: NSObject, ASAuthorizationControllerDelegate, ASAuth
             "id": assertion.credentialID.base64URL, "rawId": assertion.credentialID.base64URL, "type": "public-key",
             "response": response, "clientExtensionResults": [String: String](),
         ]
-        let body = try JSONSerialization.data(withJSONObject: ["handle": o.handle, "credential": credential])
-        var r = API.shared.request("POST", "/api/actions/\(actionId)/approve/passkey")
-        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        r.httpBody = body
-        try await API.shared.send(r)
+        return (o.handle, credential)
     }
 
     nonisolated func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {

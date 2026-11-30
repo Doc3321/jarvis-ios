@@ -280,3 +280,27 @@ struct Flex: Codable, Sendable, Hashable {
     }
     func encode(to encoder: Encoder) throws { var c = encoder.singleValueContainer(); try c.encode(value) }
 }
+
+/// Something Jarvis needs from the owner (attention broker, GET /api/asks). The Inbox shows the ones without a native card
+/// of their own: Claude Code permissions and "waiting", sign-ins (opened on this device only), reconnects.
+struct OwnerAsk: Codable, Sendable, Identifiable, Hashable {
+    let id: String
+    let kind: String
+    let status: String
+    let priority: String
+    let timeSensitive: Bool
+    let requiredProof: String
+    let title: String
+    let say: String
+    let detail: String?
+    let options: [String]
+    let url: String?
+    let urlHost: String?
+    let deadlineAt: Date?
+    let createdAt: Date
+    let nativeCard: Bool
+
+    var isSignIn: Bool { ["cc_signin", "signin", "connector_reauth", "cc_auth"].contains(kind) }
+    var isPermission: Bool { kind == "cc_permission" }
+    var needsPasskey: Bool { requiredProof == "Passkey" }
+}

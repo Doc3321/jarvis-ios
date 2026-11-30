@@ -34,6 +34,7 @@ enum DemoData {
         case "/api/today": return today
         case "/api/agent-tasks": return agentTasks
         case "/api/actions": return actions
+        case "/api/asks": return "[]"
         case "/api/activity": return activity
         case "/api/messages": return messages
         case "/api/goals": return goals
