@@ -78,7 +78,9 @@ final class AlarmStore {
     private let pendingKey = "missionAlarms.pending"
     private let completedKey = "missionAlarms.completedAt"
     private let backupKey = "missionAlarms.backups"     // [alarmId: [system alarm ids]]
-    private let backupCount = 10                       // ten backups one minute apart (plus one more on each Stop)
+    private let backupCount = 10                       // ten backups two minutes apart (plus one more on each Stop)
+    private let backupGap: TimeInterval = 120
+    private let armedKey = "missionAlarms.armedFor"     // [alarmId: fire time the booked backups belong to]
 
     init() {
         if let d = UserDefaults.standard.data(forKey: key), let a = try? JSONDecoder().decode([MissionAlarm].self, from: d) { alarms = a }
@@ -104,6 +106,21 @@ final class AlarmStore {
         await reschedule(a)
     }
 
+    /// On every launch / return to the app: re-book backups for the next wake-up if the booked ones are used up, and open
+    /// the mission if an alarm rang recently and its mission isn't done (even if the alarm's buttons never reached the app).
+    func refresh() async {
+        let now = Date()
+        for a in alarms where a.enabled {
+            let id = a.id.uuidString
+            if let last = Self.lastFire(a, before: now), now.timeIntervalSince(last) < 60 * 60,
+               (completedAt(id) ?? .distantPast) < last, pending == nil {
+                pending = PendingMission(alarmId: id, since: last)
+            }
+            let armed = armedFor(id)
+            if pending?.alarmId != id, armed == nil || armed! < now.addingTimeInterval(-Double(backupCount + 1) * backupGap) { await prearm(a) }
+        }
+    }
+
     func delete(_ a: MissionAlarm) async {
         alarms.removeAll { $0.id == a.id }
         persist()
@@ -115,7 +132,7 @@ final class AlarmStore {
 
     private func reschedule(_ a: MissionAlarm) async {
         cancelSystem(a.id)
-        guard a.enabled else { return }
+        guard a.enabled else { cancelBackups(a.id.uuidString); return }
         let ok = authorized ? true : await authorize()
         guard ok else { lastError = "Allow Alarms for Jarvis in Settings."; return }
         let time = Alarm.Schedule.Relative.Time(hour: a.hour, minute: a.minute)
@@ -123,6 +140,7 @@ final class AlarmStore {
         do {
             try await schedule(id: a.id, alarm: a, schedule: .relative(.init(time: time, repeats: recurrence)), backup: false)
             lastError = nil
+            await prearm(a)
         } catch {
             lastError = "Couldn't set the alarm: \(error.localizedDescription)"
         }
@@ -144,8 +162,53 @@ final class AlarmStore {
         _ = try await AlarmManager.shared.schedule(id: id, configuration: config)
     }
 
-    /// Called when the main alarm rings (via either button): lines up the backups so the alarm keeps coming back until
-    /// the mission is done. Idempotent per wake-up.
+    /// Books the backups for the NEXT wake-up right away (every 2 minutes for 20 minutes after it), so the alarm keeps
+    /// coming back even if Stop is pressed or the app never runs. Only finishing the mission cancels them.
+    func prearm(_ a: MissionAlarm) async {
+        let id = a.id.uuidString
+        cancelBackups(id)
+        guard a.enabled, let fire = Self.nextFire(a, after: Date()) else { return }
+        var ids: [String] = []
+        for k in 1...backupCount {
+            let bid = UUID()
+            do {
+                try await schedule(id: bid, alarm: a, schedule: .fixed(fire.addingTimeInterval(Double(k) * backupGap)), backup: true)
+                ids.append(bid.uuidString)
+            } catch { lastError = "Couldn't book the backup alarms: \(error.localizedDescription)"; break }
+        }
+        var all = backups(); all[id] = ids; setBackups(all)
+        var armed = (UserDefaults.standard.dictionary(forKey: armedKey) as? [String: Double]) ?? [:]
+        armed[id] = fire.timeIntervalSince1970
+        UserDefaults.standard.set(armed, forKey: armedKey)
+    }
+
+    private func armedFor(_ id: String) -> Date? {
+        ((UserDefaults.standard.dictionary(forKey: armedKey) as? [String: Double])?[id]).map(Date.init(timeIntervalSince1970:))
+    }
+
+    /// Next ring time strictly after `date` (the alarm's own time on one of its weekdays; any day if it has none).
+    static func nextFire(_ a: MissionAlarm, after date: Date) -> Date? {
+        let cal = Calendar.current
+        for dayOffset in 0...7 {
+            guard let day = cal.date(byAdding: .day, value: dayOffset, to: cal.startOfDay(for: date)),
+                  let t = cal.date(bySettingHour: a.hour, minute: a.minute, second: 0, of: day) else { continue }
+            if t > date && (a.weekdays.isEmpty || a.weekdays.contains(cal.component(.weekday, from: t))) { return t }
+        }
+        return nil
+    }
+
+    /// Most recent ring time at or before `date`.
+    static func lastFire(_ a: MissionAlarm, before date: Date) -> Date? {
+        let cal = Calendar.current
+        for dayOffset in 0...7 {
+            guard let day = cal.date(byAdding: .day, value: -dayOffset, to: cal.startOfDay(for: date)),
+                  let t = cal.date(bySettingHour: a.hour, minute: a.minute, second: 0, of: day) else { continue }
+            if t <= date && (a.weekdays.isEmpty || a.weekdays.contains(cal.component(.weekday, from: t))) { return t }
+        }
+        return nil
+    }
+
+    /// Called when the alarm rings (via either button): opens the mission; the backups are already booked.
     func armBackups(for alarmId: String) async {
         guard let a = alarm(alarmId) else { return }
         if let done = completedAt(alarmId), Date().timeIntervalSince(done) < 30 * 60 { return }
@@ -182,6 +245,8 @@ final class AlarmStore {
         UserDefaults.standard.set(c, forKey: completedKey)
         if let a = alarm(alarmId), a.weekdays.isEmpty, let i = alarms.firstIndex(of: a) { alarms[i].enabled = false; persist() }
         pending = nil
+        // Book the backups for the next wake-up (repeating alarms).
+        if let a = alarm(alarmId), a.enabled { Task { await self.prearm(a) } }
         if MinimalMode.shared.lockReason?.contains("morning mission") == true { MinimalMode.shared.unlock() }
     }
 

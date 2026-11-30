@@ -16,7 +16,10 @@ final class VoiceSession {
     private(set) var level: Float = 0    // mic level 0…1 for the orb
     var handsFree = true
 
-    private let engine = AVAudioEngine()
+    // Two engines on purpose: the microphone's format changes with the audio route and session mode, and reusing one
+    // running engine for both listening and Jarvis's voice crashed iOS ("format mismatch") when switching between them.
+    private var micEngine = AVAudioEngine()
+    private let engine = AVAudioEngine()          // playback only
     private let player = AVAudioPlayerNode()
     private var recognizer: SFSpeechRecognizer?
     private var request: SFSpeechAudioBufferRecognitionRequest?
@@ -67,15 +70,22 @@ final class VoiceSession {
         req.shouldReportPartialResults = true
         if recognizer?.supportsOnDeviceRecognition == true { req.requiresOnDeviceRecognition = true }
         request = req
-        let input = engine.inputNode
-        let format = input.outputFormat(forBus: 0)
-        input.removeTap(onBus: 0)
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buf, _ in
+        // A fresh microphone engine each time, created after the session is active, so its format matches the hardware.
+        if micEngine.isRunning { micEngine.stop() }
+        micEngine.inputNode.removeTap(onBus: 0)
+        micEngine = AVAudioEngine()
+        let input = micEngine.inputNode
+        let hw = input.inputFormat(forBus: 0)
+        guard hw.sampleRate > 0, hw.channelCount > 0 else {
+            throw APIError(status: 0, code: "no_mic", message: "No microphone available right now (another app may be using it).")
+        }
+        input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) { [weak self] buf, _ in
             req.append(buf)
             let lvl = Self.rms(buf)
             Task { @MainActor in self?.level = lvl }
         }
-        if !engine.isRunning { engine.prepare(); try engine.start() }
+        micEngine.prepare()
+        try micEngine.start()
         task = recognizer?.recognitionTask(with: req) { [weak self] result, error in
             Task { @MainActor in
                 guard let self, self.phase == .listening else { return }
@@ -108,7 +118,8 @@ final class VoiceSession {
     }
 
     private func stopRecognition() {
-        engine.inputNode.removeTap(onBus: 0)
+        micEngine.inputNode.removeTap(onBus: 0)
+        if micEngine.isRunning { micEngine.stop() }
         request?.endAudio()
         task?.cancel()
         task = nil
@@ -205,6 +216,8 @@ final class VoiceSession {
             playerFormat = format
         }
         if !engine.isRunning { engine.prepare(); try? engine.start() }
+        // Never play on a stopped engine (iOS raises an exception = crash); show the text instead.
+        guard engine.isRunning else { phase = .failed("Couldn't play Jarvis's voice (audio unavailable). His answer is in Talk."); return }
         pendingBuffers += 1
         player.scheduleBuffer(buf) { [weak self] in
             Task { @MainActor in

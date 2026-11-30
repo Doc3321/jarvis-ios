@@ -29,6 +29,7 @@ struct RootView: View {
     @State private var alarms = AlarmStore.shared
     @State private var router = AppRouter.shared
     @State private var quickVoice = VoiceSession()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
@@ -39,6 +40,8 @@ struct RootView: View {
             }
         }
         .overlay { ToastOverlay() }
+        // Every return to the app: an alarm that rang and isn't done reopens its mission; backups are re-booked.
+        .onChange(of: scenePhase) { if scenePhase == .active && !Config.demo { Task { await alarms.refresh() } } }
         .onReceive(NotificationCenter.default.publisher(for: .jarvisSignedOut)) { _ in
             if !Config.demo { withAnimation { signedIn = false } }
         }
@@ -95,7 +98,7 @@ struct RootView: View {
             ControlView { API.shared.signOutLocally(); withAnimation { signedIn = false } }
         }
         .task {
-            if !Config.demo { Places.shared.startMonitoring(); await HealthSync.shared.syncIfDue() }
+            if !Config.demo { Places.shared.startMonitoring(); await HealthSync.shared.syncIfDue(); await AlarmStore.shared.refresh() }
         }
         .task {
             // Keeps the tab badge current even when Inbox isn't the visible tab.

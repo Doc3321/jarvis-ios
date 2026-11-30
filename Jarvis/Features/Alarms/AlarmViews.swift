@@ -116,6 +116,8 @@ struct WakeMissionView: View {
     @State private var answer = ""
     @State private var finished = false
     @State private var voice = VoiceSession()
+    @State private var restarted = false
+    @Environment(\.scenePhase) private var scenePhase
 
     init(alarm: MissionAlarm, onDone: @escaping () -> Void) {
         self.alarm = alarm
@@ -143,6 +145,10 @@ struct WakeMissionView: View {
         .onAppear { if alarm.mission == .pushups || alarm.mission == .squats { counter.start() } }
         .onDisappear { counter.stop(); voice.cancel() }
         .onChange(of: counter.reps) { if counter.reps >= alarm.reps { finish() } }
+        // Leaving the app mid-mission (e.g. to open Calculator) starts the math over with new questions.
+        .onChange(of: scenePhase) {
+            if scenePhase != .active && alarm.mission == .math && !finished { math = MathProblem(); answer = ""; restarted = true }
+        }
     }
 
     @ViewBuilder private var mission: some View {
@@ -190,6 +196,8 @@ struct WakeMissionView: View {
                         }
                     }
                 Text("\(math.solved) of 3").foregroundStyle(.white.opacity(0.7))
+                Text(restarted ? "You left the app, so the math started over." : "Leaving the app starts the math over.")
+                    .font(.footnote).foregroundStyle(restarted ? Theme.urgent : .white.opacity(0.5))
             }
         }
     }
