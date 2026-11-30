@@ -175,7 +175,8 @@ private struct TaskTurn: View {
         (task.notesLog ?? "").split(separator: "\n").map { line in
             let s = String(line)
             if s.hasPrefix("["), let close = s.firstIndex(of: "]") {
-                return (String(s[s.index(after: s.startIndex)..<close]), String(s[s.index(close, offsetBy: 2, limitedBy: s.endIndex) ?? s.endIndex...]))
+                let textStart = s.index(close, offsetBy: 2, limitedBy: s.endIndex) ?? s.endIndex
+                return (String(s[s.index(after: s.startIndex)..<close]), String(s[textStart...]))
             }
             return ("", s)
         }
