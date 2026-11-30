@@ -33,6 +33,9 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
+        CFBundleURLTypes:
+          - CFBundleURLName: com.doc3321.jarvis
+            CFBundleURLSchemes: [jarvis]
         UIBackgroundModes: [voip, audio, remote-notification]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIRequiresFullScreen: true
