@@ -36,7 +36,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate, PKPushRegistryDelegate
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         let token = deviceToken.map { String(format: "%02x", $0) }.joined()
         let label = UIDevice.current.name
-        Task { try? await API.shared.post("/api/ios/push-token", ["token": token, "label": label]) }
+        #if DEBUG
+        let env = "sandbox"
+        #else
+        let env = "production"
+        #endif
+        UserDefaults.standard.set(token, forKey: "jarvis.pushToken")
+        Task { try? await API.shared.post("/api/ios/push-token", ["token": token, "label": label, "environment": env]) }
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
@@ -48,6 +54,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, PKPushRegistryDelegate
         let info = response.notification.request.content.userInfo
         if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
             if info["taskId"] != nil { await MainActor.run { AppRouter.shared.open(.browser) } }
+            if let incident = info["incidentId"] as? String {
+                let delivery = info["deliveryId"] as? String
+                await MainActor.run { AppRouter.shared.open(.alert(id: incident, deliveryId: delivery)) }
+            }
             return
         }
         await Notifications.handle(action: response.actionIdentifier, userInfo: info)

@@ -62,6 +62,15 @@ struct RootView: View {
                 .presentationBackground(.clear)
                 .task { await quickVoice.startConversation() }
         }
+        // A tapped alert notification (cold launch or running): the exact item, fetched after sign-in.
+        .sheet(isPresented: Binding(get: { signedIn && router.alertTarget != nil }, set: { if !$0 { router.destination = nil } })) {
+            if let t = router.alertTarget {
+                NavigationStack {
+                    AlertDetailView(id: t.id, deliveryId: t.deliveryId)
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { router.destination = nil } } }
+                }
+            }
+        }
         .sheet(isPresented: Binding(get: { signedIn && router.destination == .browser }, set: { if !$0 { router.destination = nil } })) {
             NavigationStack { BrowserView().toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { router.destination = nil } } } }
         }

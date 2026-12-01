@@ -72,6 +72,10 @@ final class InboxModel {
     let tasks = Resource<[AgentTask]>("/api/agent-tasks")
     let actions = Resource<[ExternalAction]>("/api/actions")
     let asks = Resource<[OwnerAsk]>("/api/asks")
+    let alerts = Resource<[AlertItem]>("/api/alerts")
+    let daily = Resource<DailyToday>("/api/daily/today")
+    /// Alerts worth showing: open ones, plus resolved ones he hasn't read yet (so a tap on an old push lands on "resolved").
+    var visibleAlerts: [AlertItem] { (alerts.value ?? []).filter { !$0.resolved || $0.unread }.prefix(10).map { $0 } }
 
     var items: [InboxItem] { InboxItem.build(today: today.value, tasks: tasks.value, actions: actions.value, asks: asks.value) }
     var loaded: Bool { today.value != nil }
@@ -82,7 +86,9 @@ final class InboxModel {
         async let b: Void = tasks.load()
         async let c: Void = actions.load()
         async let d: Void = asks.load()
-        _ = await (a, b, c, d)
+        async let e: Void = alerts.load()
+        async let f: Void = daily.load()
+        _ = await (a, b, c, d, e, f)
         if let t = tasks.value { AgentActivities.sync(t) }
     }
 }
@@ -98,7 +104,9 @@ struct InboxView: View {
                     if model.today.value?.paused == true { PausedBanner() }
                     if let e = model.error, !model.loaded { ErrorBanner(text: e) }
                     let items = model.items
-                    if model.loaded && items.isEmpty {
+                    TodayStrip(today: model.daily.value)
+                    ForEach(model.visibleAlerts) { a in AlertCard(item: a) { await model.load() } }
+                    if model.loaded && items.isEmpty && model.visibleAlerts.isEmpty {
                         EmptyState(symbol: "checkmark.seal", title: "Nothing needs you", detail: "Jarvis is handling the rest. Anything that needs your call shows up here.")
                     }
                     ForEach(items) { item in
@@ -243,11 +251,13 @@ enum Route: Hashable {
     case aiChats, goals, knowledge, actionsHistory, apps, codeHandoffs, workspaceTasks, calls
     case goal(String)
     case assignment(String)
+    case alert(String)
 
     @MainActor @ViewBuilder
     var view: some View {
         switch self {
         case .decision(let id): DecisionView(id: id)
+        case .alert(let id): AlertDetailView(id: id)
         case .browser: BrowserView()
         case .agent: AgentView()
         case .routines: RoutinesView()

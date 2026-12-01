@@ -56,7 +56,8 @@ struct InboxCountIntent: AppIntent {
 @MainActor @Observable
 final class AppRouter {
     static let shared = AppRouter()
-    enum Destination: Equatable { case voice, dock, browser }
+    enum Destination: Equatable { case voice, dock, browser, alert(id: String, deliveryId: String?) }
     var destination: Destination?
     func open(_ d: Destination) { destination = d }
+    var alertTarget: (id: String, deliveryId: String?)? { if case .alert(let id, let deliveryId) = destination { return (id, deliveryId) }; return nil }
 }

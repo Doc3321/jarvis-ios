@@ -80,7 +80,11 @@ struct ControlView: View {
             }
             .confirmationDialog("Sign out of Jarvis on this iPhone?", isPresented: $confirmSignOut, titleVisibility: .visible) {
                 Button("Sign out", role: .destructive) {
-                    Task { try? await API.shared.post("/api/auth/logout"); dismiss(); onSignOut() }
+                    Task {
+                        // Stop pushes to this phone first (needs the session), then sign out.
+                        if let t = UserDefaults.standard.string(forKey: "jarvis.pushToken") { try? await API.shared.delete("/api/ios/push-token/\(t)") }
+                        try? await API.shared.post("/api/auth/logout"); dismiss(); onSignOut()
+                    }
                 }
             }
         }
