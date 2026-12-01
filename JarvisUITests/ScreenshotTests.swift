@@ -64,7 +64,7 @@ final class ScreenshotTests: XCTestCase {
         shot(app, "07-autonomy")
         app.navigationBars.buttons.firstMatch.tap()
         app.swipeUp()
-        if app.buttons["Voice"].waitForExistence(timeout: 3) { app.buttons["Voice"].tap(); sleep(1); shot(app, "08-voice"); app.navigationBars.buttons.firstMatch.tap() }
+        if app.buttons["Voice"].waitForExistence(timeout: 3) { app.buttons["Voice"].tap(); sleep(1); shot(app, "08-voice"); app.swipeUp(); sleep(1); shot(app, "08b-voice-elevenlabs"); app.navigationBars.buttons.firstMatch.tap() }
         if app.buttons["Memory"].waitForExistence(timeout: 3) { app.buttons["Memory"].tap(); sleep(1); shot(app, "09-memory"); app.navigationBars.buttons.firstMatch.tap() }
         if app.buttons["Routines"].waitForExistence(timeout: 3) { app.buttons["Routines"].tap(); sleep(1); shot(app, "10-routines") }
     }

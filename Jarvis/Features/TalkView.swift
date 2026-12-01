@@ -1,3 +1,4 @@
+import AVKit
 import SwiftUI
 
 /// Talk: the conversation with Jarvis. Type, or tap the orb for hands-free voice (he answers out loud).
@@ -66,7 +67,7 @@ struct TalkView: View {
                     .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22, style: .continuous))
                     .accessibilityIdentifier("talk.input")
                 if text.trimmed.isEmpty {
-                    Button { voiceOpen = true; Task { await voice.start() } } label: {
+                    Button { voiceOpen = true; Task { await voice.startConversation() } } label: {
                         Image(systemName: "waveform").font(.title3.weight(.semibold)).frame(width: 46, height: 46)
                     }
                     .buttonStyle(.glassProminent)
@@ -151,18 +152,25 @@ struct TypingDots: View {
     }
 }
 
-/// Voice mode: a glass orb that breathes with the mic and Jarvis's voice. Tap to interrupt or speak again.
+/// Voice mode: a glass orb that breathes with the mic and Jarvis's voice. Tap to talk / interrupt; hold to talk
+/// (push-to-talk: speak while holding, release to send). Shows the audio route and the last measured timings.
 struct VoiceSheet: View {
     let voice: VoiceSession
     @Environment(\.dismiss) private var dismiss
+    @State private var pressStart: Date?
+    @State private var holding = false
 
     var body: some View {
-        VStack(spacing: 22) {
+        VStack(spacing: 18) {
             Capsule().frame(width: 40, height: 5).foregroundStyle(.secondary.opacity(0.5)).padding(.top, 8)
             Text(statusText).font(.headline).foregroundStyle(.secondary).contentTransition(.opacity)
-            Button { tapOrb() } label: { Orb(phase: voice.phase, level: voice.level) }
-                .buttonStyle(.plain)
+            Orb(phase: voice.phase, level: voice.level)
+                .contentShape(Circle())
+                .gesture(press)
+                .accessibilityElement()
                 .accessibilityLabel(statusText)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { tapOrb() }
                 .accessibilityIdentifier("voice.orb")
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
@@ -173,10 +181,15 @@ struct VoiceSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(maxHeight: 160)
-            HStack {
-                Toggle("Hands-free", isOn: Binding(get: { voice.handsFree }, set: { voice.handsFree = $0 }))
-                    .toggleStyle(.switch).fixedSize()
+            HStack(spacing: 12) {
+                RoutePicker().frame(width: 28, height: 28)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(voice.routeName.isEmpty ? "Audio" : voice.routeName).font(.caption.weight(.semibold))
+                    Text(timingText).font(.caption2).foregroundStyle(.tertiary).monospacedDigit()
+                }
                 Spacer()
+                Toggle("Hands-free", isOn: Binding(get: { voice.handsFree }, set: { voice.handsFree = $0 }))
+                    .toggleStyle(.switch).fixedSize().font(.caption)
                 Button("Done") { voice.cancel(); dismiss() }.buttonStyle(.glass)
             }
         }
@@ -185,14 +198,42 @@ struct VoiceSheet: View {
         .padding(8)
     }
 
+    /// One gesture for tap and hold: a press longer than 0.3 s is push-to-talk (release sends); a short one is a tap.
+    private var press: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { _ in
+                guard pressStart == nil else { return }
+                pressStart = Date()
+                Task {
+                    try? await Task.sleep(for: .milliseconds(300))
+                    if pressStart != nil && !holding {
+                        holding = true
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        await voice.pressBegan()
+                    }
+                }
+            }
+            .onEnded { _ in
+                pressStart = nil
+                if holding { holding = false; voice.pressEnded() } else { tapOrb() }
+            }
+    }
+
     private var statusText: String {
         switch voice.phase {
-        case .idle: "Tap to talk"
-        case .listening: "Listening…"
+        case .idle: "Tap to talk · hold to push-to-talk"
+        case .listening: voice.pushToTalk ? "Listening… release to send" : "Listening…"
         case .thinking: "Thinking…"
         case .speaking: "Tap to interrupt"
         case .failed: "Something went wrong"
         }
+    }
+
+    private var timingText: String {
+        var parts: [String] = []
+        if let f = voice.lastFirstAudioMs { parts.append(String(format: "first audio %.1f s", f / 1000)) }
+        if let i = voice.lastInterruptMs { parts.append("stop \(Int(i)) ms") }
+        return parts.isEmpty ? "—" : parts.joined(separator: " · ")
     }
 
     private func tapOrb() {
@@ -201,6 +242,16 @@ struct VoiceSheet: View {
         default: Task { await voice.start() }
         }
     }
+}
+
+/// The system audio route picker (speaker, AirPods, car…).
+struct RoutePicker: UIViewRepresentable {
+    func makeUIView(context: Context) -> AVRoutePickerView {
+        let v = AVRoutePickerView()
+        v.prioritizesVideoDevices = false
+        return v
+    }
+    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
 }
 
 struct Orb: View {

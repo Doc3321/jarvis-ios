@@ -60,7 +60,7 @@ struct RootView: View {
             VoiceSheet(voice: quickVoice)
                 .presentationDetents([.medium, .large])
                 .presentationBackground(.clear)
-                .task { await quickVoice.start() }
+                .task { await quickVoice.startConversation() }
         }
         .sheet(isPresented: Binding(get: { signedIn && router.destination == .browser }, set: { if !$0 { router.destination = nil } })) {
             NavigationStack { BrowserView().toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { router.destination = nil } } } }

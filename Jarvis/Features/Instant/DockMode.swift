@@ -136,6 +136,6 @@ struct DockModeView: View {
         talking = true
         voice.handsFree = false
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        Task { await voice.start() }
+        Task { await voice.startConversation() }
     }
 }

@@ -42,6 +42,8 @@ enum DemoData {
         case "/api/autonomy": return autonomy
         case "/api/settings": return #"{"paused":false,"quietStart":"22:30:00","quietEnd":"07:30:00","defaultChannelPreference":"push"}"#
         case "/api/voice/voices": return voices
+        case "/api/voice/elevenlabs": return elevenLabs
+        case "/api/voice/opening": return #"{"text":"Hello, sir. One thing needs you."}"#
         case "/api/knowledge/memories": return memories
         case "/api/personality": return persona
         case "/api/mission": return mission
@@ -99,7 +101,8 @@ enum DemoData {
 
     static let autonomy = #"{"switches":[{"key":"email_draft","label":"Write email drafts in my Gmail (I send them myself)","group":"Email","enabled":true,"risk":2},{"key":"email_organize","label":"Organize my inbox: archive, mark read, label (never deletes)","group":"Email","enabled":true,"risk":2},{"key":"email_send","label":"Send emails for me","group":"Email","enabled":false,"risk":2},{"key":"agent_booking","label":"Make bookings and reservations (no payment)","group":"Agent","enabled":false,"risk":2},{"key":"agent_forms","label":"Submit forms on websites","group":"Agent","enabled":false,"risk":2}],"alwaysAsks":["Buying anything","Payments and money transfers","Public posts","Deleting data","Account and security changes"]}"#
 
-    static let voices = #"{"engine":{"healthy":true,"model":"Pocket TTS 100M + Kokoro-82M","voices":[{"id":"pk_charles","name":"Charles","language":"en-gb","notes":"English (Surrey)"},{"id":"pk_michael","name":"Michael","language":"en-us","notes":"American (New Jersey)"},{"id":"bm_george","name":"George (Kokoro)","language":"en-gb","notes":"British"}]},"profile":{"engine":"local","voice":"pk_charles","speed":1,"languagePolicy":"always_english"},"auditionLines":[{"id":"morning","text":"Morning. You've got quite a few things competing for your attention today."},{"id":"right","text":"Right."}]}"#
+    static let voices = #"{"engine":{"healthy":true,"model":"Pocket TTS 100M + Kokoro-82M","voices":[{"id":"pk_charles","name":"Charles","language":"en-gb","notes":"English (Surrey)"},{"id":"pk_michael","name":"Michael","language":"en-us","notes":"American (New Jersey)"},{"id":"bm_george","name":"George (Kokoro)","language":"en-gb","notes":"British"}]},"profile":{"engine":"local","voice":"pk_charles","speed":1,"languagePolicy":"always_english"},"auditionLines":[{"id":"greeting","text":"Hello, sir. We have two decisions left before the launch."},{"id":"warning","text":"Sir, the release check failed at signing. I've pulled up the relevant error."},{"id":"dry","text":"The build passed on the fourth attempt, sir. Persistence is a virtue, if a slightly expensive one."},{"id":"longer","text":"Here is where things stand, sir."}]}"#
+    static let elevenLabs = #"{"configured":true,"model":"eleven_flash_v2_5","models":["eleven_v4_turbo","eleven_flash_v2_5","eleven_v4"],"monthlyCharCap":100000,"usedThisMonth":12300,"remainingThisMonth":87700,"tuning":{"stability":0.55,"similarityBoost":0.8,"style":0.1,"speakerBoost":false,"speed":0.95},"lowestLatencyModel":"eleven_flash_v2_5","voices":[{"id":"el_my_jarvis","voiceId":"AbCdEf0123456789","name":"My Jarvis","source":"own"}],"account":{"characterCount":12300,"characterLimit":100000,"tier":"creator"}}"#
 
     static var memories: String { """
     [{"id":"mm1","domain":"owner","kind":"preference","content":"Prefers short, direct answers; dislikes customer-service language","provenance":"owner_stated","sensitivity":"personal","confidence":1,"observedAt":"\(iso(9000))","status":"Active"},

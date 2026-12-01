@@ -130,44 +130,6 @@ struct AutonomyView: View {
 
 struct AutonomyToggle: Encodable, Sendable { let key: String; let enabled: Bool }
 
-/// Voice: pick Jarvis's voice by hearing it.
-struct VoiceSettingsView: View {
-    @State private var info = Resource<VoiceInfo>("/api/voice/voices")
-    @State private var player = VoiceSession()
-
-    var body: some View {
-        List {
-            if let e = info.error, info.value == nil { ErrorBanner(text: e) }
-            if let i = info.value {
-                Section {
-                    ForEach(i.engine.voices) { v in
-                        HStack {
-                            VStack(alignment: .leading) {
-                                Text(v.name).font(.headline)
-                                if let n = v.notes { Text(n).font(.caption).foregroundStyle(.secondary) }
-                            }
-                            Spacer()
-                            Button { player.speak(i.auditionLines?.first?.text ?? "Morning. Here's what matters today.", voice: v.id) } label: { Image(systemName: "play.circle.fill").font(.title2) }
-                                .buttonStyle(.borderless)
-                            if i.profile.voice == v.id {
-                                Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.ok).font(.title2)
-                            } else {
-                                Button("Use") {
-                                    Task { await Toaster.shared.run("Voice set to \(v.name)") { try await API.shared.put("/api/voice/profile", ["voice": v.id]) }; await info.load() }
-                                }
-                                .buttonStyle(.glass)
-                            }
-                        }
-                    }
-                } header: { Text("Voices") } footer: { Text(i.engine.model ?? "") }
-            }
-        }
-        .navigationTitle("Voice")
-        .live(info, every: 120)
-        .onDisappear { player.cancel() }
-    }
-}
-
 /// Memory: what Jarvis knows, searchable; correct or forget.
 struct MemoryView: View {
     @State private var res = Resource<[Memory]>("/api/knowledge/memories")
