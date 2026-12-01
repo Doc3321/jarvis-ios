@@ -35,6 +35,9 @@ struct ControlView: View {
                 Section {
                     NavigationLink(value: Route.autonomy) { Label("Autonomy", systemImage: "bolt.shield") }
                     NavigationLink(value: Route.routines) { Label("Routines", systemImage: "clock.arrow.circlepath") }
+                    NavigationLink(value: Route.brief) { Label("Project brief", systemImage: "doc.text.magnifyingglass") }
+                    NavigationLink(value: Route.alertSettings) { Label("Alerts", systemImage: "bell.badge") }
+                    NavigationLink(value: Route.costs) { Label("Costs & savings", systemImage: "dollarsign.circle") }
                     NavigationLink(value: Route.agent) { Label("Agent tasks", systemImage: "globe") }
                     NavigationLink(value: Route.browser) { Label("Agent browser", systemImage: "safari") }
                     NavigationLink(value: Route.alarms) { Label("Mission alarms", systemImage: "alarm") }

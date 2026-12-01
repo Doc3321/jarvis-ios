@@ -5,6 +5,7 @@ struct PlanView: View {
     @State private var today = Resource<Today>("/api/today")
     @State private var goals = Resource<[Goal]>("/api/goals")
     @State private var routines = Resource<[Routine]>("/api/routines")
+    @State private var todos = Resource<[OwnerTodo]>("/api/tasks")
     @Binding var showControl: Bool
 
     var body: some View {
@@ -26,6 +27,16 @@ struct PlanView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("plan.alarms")
+                    let ts = Array((todos.value ?? []).prefix(30))
+                    if !ts.isEmpty {
+                        SectionHeader(title: "To do", count: ts.count)
+                        Card {
+                            ForEach(ts) { t in
+                                TodoRow(t: t) { await todos.load() }
+                                if t.id != ts.last?.id { Divider() }
+                            }
+                        }
+                    }
                     SectionHeader(title: "Today")
                     let cs = (today.value?.commitments ?? []).sorted { $0.startUtc < $1.startUtc }
                     if cs.isEmpty {
@@ -84,10 +95,46 @@ struct PlanView: View {
             .toolbar { ControlButton(show: $showControl) }
             .navigationDestination(for: Route.self) { $0.view }
             .live(every: 30) {
-                async let a: Void = today.load(); async let b: Void = goals.load(); async let c: Void = routines.load()
-                _ = await (a, b, c)
+                async let a: Void = today.load(); async let b: Void = goals.load(); async let c: Void = routines.load(); async let d: Void = todos.load()
+                _ = await (a, b, c, d)
             }
         }
+    }
+}
+
+/// One of the owner's own to-dos (GET /api/tasks): open the right page, then mark it done.
+struct OwnerTodo: Codable, Sendable, Identifiable, Hashable {
+    let id: String
+    let title: String
+    let estimatedMinutes: Int?
+    let openUrl: String?
+}
+
+struct TodoRow: View {
+    let t: OwnerTodo
+    let reload: () async -> Void
+    @State private var busy = false
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(t.title).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                if let m = t.estimatedMinutes { Text("~\(m) min").font(.caption).foregroundStyle(.secondary) }
+            }
+            Spacer(minLength: 8)
+            if let s = t.openUrl, let u = URL(string: s) {
+                Link("Open", destination: u).font(.subheadline.weight(.semibold))
+            }
+            Button {
+                busy = true
+                Task {
+                    await Toaster.shared.run("Done") { try await API.shared.post("/api/tasks/\(t.id)/done") }
+                    await reload()
+                    busy = false
+                }
+            } label: { Text(busy ? "…" : "Done").font(.subheadline.weight(.semibold)) }
+            .buttonStyle(.bordered).disabled(busy)
+        }
+        .padding(.vertical, 4)
     }
 }
 

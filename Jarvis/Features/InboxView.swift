@@ -252,12 +252,16 @@ enum Route: Hashable {
     case goal(String)
     case assignment(String)
     case alert(String)
+    case alertSettings, costs, brief
 
     @MainActor @ViewBuilder
     var view: some View {
         switch self {
         case .decision(let id): DecisionView(id: id)
         case .alert(let id): AlertDetailView(id: id)
+        case .alertSettings: AlertSettingsView()
+        case .costs: CostsView()
+        case .brief: ProjectBriefView()
         case .browser: BrowserView()
         case .agent: AgentView()
         case .routines: RoutinesView()
