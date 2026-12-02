@@ -5,6 +5,7 @@ struct ActivityView: View {
     @State private var tasks = Resource<[AgentTask]>("/api/agent-tasks")
     @State private var today = Resource<Today>("/api/today")
     @State private var runs = Resource<[Run]>("/api/activity?limit=40")
+    @State private var team = Resource<[TeamRunSummary]>("/api/team/runs")
     @State private var newTask = false
     @Binding var showControl: Bool
 
@@ -17,6 +18,11 @@ struct ActivityView: View {
                     if !open.isEmpty {
                         SectionHeader(title: "Working on", count: open.count)
                         ForEach(open) { t in NavigationLink { AgentThreadView(threadId: t.id) } label: { TaskCard(t: t) }.buttonStyle(.plain) }
+                    }
+                    let teamRuns = (team.value ?? []).filter { $0.isActive || ($0.completedAt.map { -$0.timeIntervalSinceNow < 6 * 3600 } ?? false) }
+                    if !teamRuns.isEmpty {
+                        SectionHeader(title: "Team", count: teamRuns.filter { $0.isActive }.count)
+                        ForEach(teamRuns) { r in NavigationLink(value: Route.teamRun(r.id)) { TeamRunRow(run: r) }.buttonStyle(.plain) }
                     }
                     let adv = today.value?.advanced ?? []
                     if !adv.isEmpty {
@@ -54,6 +60,9 @@ struct ActivityView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     NavigationLink(value: Route.browser) { Image(systemName: "safari") }.accessibilityLabel("Agent browser")
                 }
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink(value: Route.team) { Image(systemName: "person.3") }.accessibilityLabel("Team").accessibilityIdentifier("activity.team")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { newTask = true } label: { Image(systemName: "plus") }.accessibilityLabel("New agent task").accessibilityIdentifier("activity.new")
                 }
@@ -61,8 +70,8 @@ struct ActivityView: View {
             }
             .navigationDestination(for: Route.self) { $0.view }
             .live(every: 8) {
-                async let a: Void = tasks.load(); async let b: Void = today.load(); async let c: Void = runs.load()
-                _ = await (a, b, c)
+                async let a: Void = tasks.load(); async let b: Void = today.load(); async let c: Void = runs.load(); async let d: Void = team.load()
+                _ = await (a, b, c, d)
             }
             .sheet(isPresented: $newTask) { NewTaskSheet().presentationDetents([.medium]) }
         }

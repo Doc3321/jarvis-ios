@@ -43,6 +43,25 @@ final class ScreenshotTests: XCTestCase {
         shot(app, "14-alarm-editor")
     }
 
+    func test08_Team() {
+        let app = launch(tab: "activity")
+        let team = app.buttons["activity.team"]
+        XCTAssertTrue(team.waitForExistence(timeout: 10))
+        team.tap()
+        XCTAssertTrue(app.navigationBars["Team"].waitForExistence(timeout: 5))
+        sleep(2)
+        shot(app, "15-team")
+        let run = app.buttons["team.run"].firstMatch
+        XCTAssertTrue(run.waitForExistence(timeout: 5))
+        run.tap()
+        XCTAssertTrue(app.navigationBars["Team run"].waitForExistence(timeout: 5))
+        sleep(2)
+        shot(app, "16-team-run")
+        app.swipeUp()
+        sleep(1)
+        shot(app, "17-team-org-chart")
+    }
+
     func test02_Decision() {
         let app = launch()
         let card = app.buttons["inbox.decision"].firstMatch

@@ -63,6 +63,7 @@ struct ControlView: View {
                     NavigationLink(value: Route.apps) { Label("Apps & accounts", systemImage: "app.connected.to.app.below.fill") }
                     NavigationLink(value: Route.aiChats) { Label("AI chats", systemImage: "bubble.left.and.bubble.right") }
                     NavigationLink(value: Route.codeHandoffs) { Label("Code handoffs", systemImage: "arrow.triangle.branch") }
+                    NavigationLink(value: Route.team) { Label("Team (CEO + agents)", systemImage: "person.3") }
                     NavigationLink(value: Route.workspaceTasks) { Label("Workspace tasks", systemImage: "terminal") }
                     NavigationLink(value: Route.calls) { Label("Calls & phone", systemImage: "phone") }
                 }

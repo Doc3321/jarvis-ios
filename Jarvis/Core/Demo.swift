@@ -28,6 +28,7 @@ enum DemoData {
     static func response(method: String, path: String, query: String?) -> String? {
         if method != "GET" {
             if path == "/api/messages" { return chatReply }
+            if path == "/api/team/demo" || path == "/api/team/runs" { return #"{"id":"tr1","status":"Queued","created":true}"# }
             return "{}"
         }
         switch path {
@@ -47,8 +48,11 @@ enum DemoData {
         case "/api/knowledge/memories": return memories
         case "/api/personality": return persona
         case "/api/mission": return mission
+        case "/api/team/runs": return teamRuns
+        case "/api/team/settings": return #"{"limits":{"maxParallel":3,"maxWorkers":5,"maxAttempts":2,"maxRevisionRounds":1,"perRunUsd":2,"monthlyUsd":25,"maxSearchesPerWorker":5,"ceoModel":"claude-opus-5-5","workerModel":"claude-sonnet-5-5"},"monthToDateUsd":1.42,"modelAvailable":true}"#
         default:
             if path.hasPrefix("/api/decisions/") { return decision }
+            if path.hasPrefix("/api/team/runs/") { return teamRun }
             return nil
         }
     }
@@ -122,5 +126,22 @@ enum DemoData {
      "options":[{"key":"send","label":"Send the signed PDF","actionTool":"gmail"},{"key":"ask_day","label":"Ask for one more day"}],
      "artifacts":[{"id":"ar1","kind":"draft","title":"Reply to Sam","content":"Hi Sam — signed copy attached. Talk Thursday."}],
      "why":{"whatHappened":"Sam emailed the contract","whyConnected":"Active goal: sign the partnership","actionChosen":"Ask you first","whatItDid":"Drafted replies"}}
+    """ }
+
+    static var teamRuns: String { """
+    [{"id":"tr1","title":"Research the best go-to-market for a new hiring app","status":"Running","origin":"demo","isFixture":true,"complexity":"moderate","workers":3,"done":1,"running":2,"spentUsd":0.21,"budgetUsd":2,"traceId":"4f1c2b7d9e0a4c3b8d6e5f4a3b2c1d0e","createdAt":"\(iso(2))","updatedAt":"\(iso(0))"},
+     {"id":"tr0","title":"Compare e-bike insurance options in Israel","status":"Completed","origin":"voice","isFixture":true,"complexity":"moderate","workers":3,"done":3,"running":0,"spentUsd":0.64,"budgetUsd":2,"reviewVerdict":"approved","traceId":"0a1b2c3d4e5f60718293a4b5c6d7e8f9","createdAt":"\(iso(300))","updatedAt":"\(iso(290))","completedAt":"\(iso(290))"}]
+    """ }
+
+    static var teamRun: String { """
+    {"run":{"id":"tr1","title":"Research the best go-to-market for a new hiring app","status":"Running","origin":"demo","isFixture":true,"complexity":"moderate","workers":3,"done":1,"running":2,"spentUsd":0.21,"budgetUsd":2,"traceId":"4f1c2b7d9e0a4c3b8d6e5f4a3b2c1d0e","createdAt":"\(iso(2))","updatedAt":"\(iso(0))"},
+     "goal":"Research the best go-to-market for a new hiring app","planSummary":"Three independent angles on reaching employers: where they hire today, what competitors charge and promise, and which acquisition channels convert.","stage":"workers","revisionRound":0,"maxRevisionRounds":1,"maxParallel":3,"ceoModel":"claude-opus-5-5","workerModel":"claude-sonnet-5-5",
+     "members":[
+      {"id":"m1","key":"r1","role":"researcher","title":"Where small employers hire today","status":"Succeeded","round":0,"attempt":1,"maxAttempts":2,"executor":"WebModel","model":"claude-sonnet-5-5","summary":"Small employers hire hourly staff mostly through personal networks and WhatsApp groups; speed matters more than price.","costUsd":0.088,"searches":3,"findings":3,"sources":2,"dependsOn":[]},
+      {"id":"m2","key":"r2","role":"researcher","title":"Competitors: pricing and promise","status":"Running","round":0,"attempt":1,"maxAttempts":2,"executor":"WebModel","model":"claude-sonnet-5-5","costUsd":0,"searches":0,"findings":0,"sources":0,"dependsOn":[]},
+      {"id":"m3","key":"r3","role":"researcher","title":"Acquisition channels that convert","status":"Running","round":0,"attempt":1,"maxAttempts":2,"executor":"WebModel","model":"claude-sonnet-5-5","costUsd":0,"searches":0,"findings":0,"sources":0,"dependsOn":[]}],
+     "events":[{"id":1,"at":"\(iso(2))","kind":"created","actor":"owner","message":"Asked via demo: Research the best go-to-market for a new hiring app"},
+               {"id":2,"at":"\(iso(1.8))","kind":"planned","actor":"ceo","message":"Plan (moderate, 3 workstream(s)): three independent angles on reaching employers."},
+               {"id":3,"at":"\(iso(1.2))","kind":"finished","actor":"r1","message":"Done: 3 sourced finding(s), 2 source(s).","costUsd":0.088}]}
     """ }
 }

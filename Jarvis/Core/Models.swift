@@ -304,3 +304,13 @@ struct OwnerAsk: Codable, Sendable, Identifiable, Hashable {
     var isPermission: Bool { kind == "cc_permission" }
     var needsPasskey: Bool { requiredProof == "Passkey" }
 }
+
+extension OwnerAsk {
+    /// Team-run asks link to /team/<run id>: the native run view opens instead of the web page.
+    var teamRunId: String? {
+        guard let s = url, let u = URL(string: s) else { return nil }
+        let parts = u.pathComponents
+        guard let i = parts.firstIndex(of: "team"), i + 1 < parts.count else { return nil }
+        return parts[i + 1]
+    }
+}

@@ -251,6 +251,8 @@ enum Route: Hashable {
     case aiChats, goals, knowledge, actionsHistory, apps, codeHandoffs, workspaceTasks, calls
     case goal(String)
     case assignment(String)
+    case team
+    case teamRun(String)
     case alert(String)
     case alertSettings, costs, brief
 
@@ -283,6 +285,8 @@ enum Route: Hashable {
         case .calls: CallsSettingsView()
         case .goal(let id): GoalDetailView(id: id)
         case .assignment(let id): AssignmentView(id: id)
+        case .team: TeamListView()
+        case .teamRun(let id): TeamRunView(id: id)
         }
     }
 }
@@ -353,6 +357,23 @@ struct AskCard: View {
                     }
                     Button { act("Thanks") { try await Asks.answer(ask, "done") } } label: { Text("Done").frame(maxWidth: .infinity) }
                         .buttonStyle(.glass)
+                } else if let runId = ask.teamRunId {
+                    // The team (CEO + workers): a budget pause (continue / finish / cancel) or "the brief is ready".
+                    if ask.options.contains("continue") {
+                        Button { act("Continuing") { try await Asks.answer(ask, "continue") } } label: { Text("Continue").frame(maxWidth: .infinity) }
+                            .buttonStyle(.glassProminent)
+                            .accessibilityIdentifier("inbox.team.continue")
+                        Button { act("Finishing with what we have") { try await Asks.answer(ask, "finish") } } label: { Text("Finish").frame(maxWidth: .infinity) }
+                            .buttonStyle(.glass)
+                    } else {
+                        NavigationLink(value: Route.teamRun(runId)) { Label("Open brief", systemImage: "doc.text.magnifyingglass").frame(maxWidth: .infinity) }
+                            .buttonStyle(.glassProminent)
+                    }
+                    if ask.options.contains("continue") {
+                        NavigationLink(value: Route.teamRun(runId)) { Image(systemName: "person.3").frame(minWidth: 36, minHeight: 36) }
+                            .buttonStyle(.glass)
+                            .accessibilityLabel("Open the team run")
+                    }
                 } else if ask.options.contains("done") {
                     Button { act("Marked done") { try await Asks.answer(ask, "done") } } label: { Text("Done").frame(maxWidth: .infinity) }
                         .buttonStyle(.glassProminent)
@@ -363,6 +384,9 @@ struct AskCard: View {
                         Button("Answer on the PC", systemImage: "desktopcomputer") { act("Left for the PC prompt") { try await Asks.cancel(ask.id) } }
                     } else if ask.options.contains("dismiss") {
                         Button("Dismiss", systemImage: "xmark.circle") { act("Dismissed") { try await Asks.answer(ask, "dismiss") } }
+                    }
+                    if ask.options.contains("cancel") {
+                        Button("Cancel the run", systemImage: "stop.circle", role: .destructive) { act("Cancelled") { try await Asks.answer(ask, "cancel") } }
                     }
                 } label: { Image(systemName: "ellipsis").frame(minWidth: 36, minHeight: 36) }
                 .buttonStyle(.glass)
