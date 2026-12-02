@@ -19,7 +19,7 @@ struct ActivityView: View {
                         SectionHeader(title: "Working on", count: open.count)
                         ForEach(open) { t in NavigationLink { AgentThreadView(threadId: t.id) } label: { TaskCard(t: t) }.buttonStyle(.plain) }
                     }
-                    let teamRuns = (team.value ?? []).filter { $0.isActive || ($0.completedAt.map { -$0.timeIntervalSinceNow < 6 * 3600 } ?? false) }
+                    let teamRuns: [TeamRunSummary] = (team.value ?? []).filter { $0.showInActivity }
                     if !teamRuns.isEmpty {
                         SectionHeader(title: "Team", count: teamRuns.filter { $0.isActive }.count)
                         ForEach(teamRuns) { r in NavigationLink(value: Route.teamRun(r.id)) { TeamRunRow(run: r) }.buttonStyle(.plain) }

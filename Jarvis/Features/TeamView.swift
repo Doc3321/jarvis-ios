@@ -222,10 +222,7 @@ struct TeamListView: View {
                     }
                     .controlSize(.large)
                     if let s = settings.value {
-                        Text(s.modelAvailable
-                             ? "Budget \(TeamText.usd(s.limits.perRunUsd)) per run · \(TeamText.usd(s.monthToDateUsd)) of \(TeamText.usd(s.limits.monthlyUsd)) this month · up to \(s.limits.maxParallel) at once"
-                             : "Real runs need an Anthropic API key (Settings → Keys & tokens). The demo uses fixture data and costs nothing.")
-                            .font(.caption).foregroundStyle(.secondary)
+                        Text(settingsLine(s)).font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 let all = runs.value ?? []
@@ -251,6 +248,13 @@ struct TeamListView: View {
             _ = await (a, b)
         }
         .navigationDestination(item: $opened) { TeamRunView(id: $0) }
+    }
+
+    private func settingsLine(_ s: TeamSettingsDto) -> String {
+        if !s.modelAvailable { return "Real runs need an Anthropic API key (Settings → Keys & tokens). The demo uses fixture data and costs nothing." }
+        let perRun: String = TeamText.usd(s.limits.perRunUsd)
+        let month: String = TeamText.usd(s.monthToDateUsd) + " of " + TeamText.usd(s.limits.monthlyUsd)
+        return "Budget " + perRun + " per run · " + month + " this month · up to " + String(s.limits.maxParallel) + " at once"
     }
 
     private func start(demo: Bool) {
@@ -280,10 +284,17 @@ struct TeamRunRow: View {
                 Text(run.createdAt.ago).font(.caption).foregroundStyle(.tertiary)
             }
             Text(run.title).font(.headline).foregroundStyle(.primary).multilineTextAlignment(.leading)
-            Text([run.workers > 0 ? "\(run.done)/\(run.workers) workstreams" : nil, TeamText.usd(run.spentUsd), TeamText.elapsed(run.createdAt, run.completedAt),
-                  TeamText.verdict(run.reviewVerdict) ?? run.waitingReason].compactMap { $0 }.joined(separator: " · "))
-                .font(.caption).foregroundStyle(.secondary)
+            Text(meta).font(.caption).foregroundStyle(.secondary)
         }
+    }
+
+    private var meta: String {
+        var parts: [String] = []
+        if run.workers > 0 { parts.append("\(run.done)/\(run.workers) workstreams") }
+        parts.append(TeamText.usd(run.spentUsd))
+        parts.append(TeamText.elapsed(run.createdAt, run.completedAt))
+        if let v = TeamText.verdict(run.reviewVerdict) ?? run.waitingReason { parts.append(v) }
+        return parts.joined(separator: " · ")
     }
 }
 
@@ -369,15 +380,57 @@ struct TeamRunView: View {
     private func progress(_ d: TeamRunDetail) -> some View {
         let l = latest(d.members)
         let done = l.filter { $0.status == "Succeeded" }.count
-        let fraction: Double = d.run.status == "Completed" ? 1 : l.isEmpty ? 0.05 : Double(done) / Double(l.count) * 0.8 + (d.stage == "critic" ? 0.1 : 0)
+        let fraction: Double = progressFraction(d, done: done, total: l.count)
+        let spent: String = TeamText.usd(d.run.spentUsd) + (d.run.isFixture ? "*" : "")
+        let budget: String = "of " + TeamText.usd(d.run.budgetUsd)
+        let total: String = l.isEmpty ? "–" : String(l.count)
+        let work: String = String(done) + "/" + total
+        let running: String = String(d.run.running) + " working"
+        let time: String = TeamText.elapsed(d.run.createdAt, d.run.completedAt)
+        let timeSub: String = d.revisionRound > 0 ? "revision \(d.revisionRound)/\(d.maxRevisionRounds)" : "up to \(d.maxParallel) at once"
         return Card {
             ProgressView(value: min(1, fraction)).tint(Theme.accent)
             HStack {
-                stat("Spent", TeamText.usd(d.run.spentUsd) + (d.run.isFixture ? "*" : ""), "of \(TeamText.usd(d.run.budgetUsd))")
-                stat("Workstreams", "\(done)/\(l.isEmpty ? "–" : String(l.count))", "\(d.run.running) working")
-                stat("Time", TeamText.elapsed(d.run.createdAt, d.run.completedAt), d.revisionRound > 0 ? "revision \(d.revisionRound)/\(d.maxRevisionRounds)" : "up to \(d.maxParallel) at once")
+                stat("Spent", spent, budget)
+                stat("Workstreams", work, running)
+                stat("Time", time, timeSub)
             }
             if d.run.isFixture { Text("* Demo: simulated cost, fixture sources (not real research).").font(.caption2).foregroundStyle(.secondary) }
+        }
+    }
+
+    private func progressFraction(_ d: TeamRunDetail, done: Int, total: Int) -> Double {
+        if d.run.status == "Completed" { return 1 }
+        if total == 0 { return 0.05 }
+        let work: Double = Double(done) / Double(total) * 0.8
+        return d.stage == "critic" ? work + 0.1 : work
+    }
+
+    private func ceoLine(_ d: TeamRunDetail) -> String {
+        if d.run.status == "Queued" || d.run.status == "Planning" { return "Planning the work…" }
+        if d.run.status == "Synthesizing" { return "Merging the findings…" }
+        return d.planSummary ?? "Plan ready"
+    }
+
+    private func criticLine(_ d: TeamRunDetail) -> String {
+        if d.run.status == "Reviewing" { return "Reviewing the brief…" }
+        if let v = TeamText.verdict(d.run.reviewVerdict) { return v }
+        return d.criticSummary ?? "Reviews before anything reaches you"
+    }
+
+    private func answerToast(_ o: String) -> String {
+        switch o {
+        case "continue": return "Continuing"
+        case "finish": return "Finishing with what we have"
+        default: return "Cancelled"
+        }
+    }
+
+    private func answerTint(_ o: String) -> Color {
+        switch o {
+        case "continue": return Theme.accent
+        case "cancel": return Theme.urgent
+        default: return Color.gray
         }
     }
 
@@ -395,13 +448,13 @@ struct TeamRunView: View {
             Label(ask.title, systemImage: "hand.raised.fill").font(.headline).foregroundStyle(Theme.waiting)
             if let detail = ask.detail { Text(detail).font(.subheadline).foregroundStyle(.secondary) }
             ForEach(ask.options, id: \.self) { o in
-                Button(role: o == "cancel" ? .destructive : nil) {
-                    act(o == "continue" ? "Continuing" : o == "finish" ? "Finishing with what we have" : "Cancelled") {
+                Button(role: o == "cancel" ? ButtonRole.destructive : nil) {
+                    act(answerToast(o)) {
                         try await API.shared.post("/api/team/runs/\(id)/answer", ["answer": o])
                     }
                 } label: { Text(TeamText.answerLabel(o)).frame(maxWidth: .infinity) }
                 .buttonStyle(.glassProminent)
-                .tint(o == "continue" ? Theme.accent : (o == "cancel" ? Theme.urgent : Color.gray))
+                .tint(answerTint(o))
                 .controlSize(.large)
                 .accessibilityIdentifier("team.answer.\(o)")
             }
@@ -413,7 +466,7 @@ struct TeamRunView: View {
         VStack(spacing: 6) {
             SectionHeader(title: "Org chart")
             OrgNode(symbol: "crown.fill", title: "Jarvis · CEO", model: d.ceoModel, live: d.stage == "ceo",
-                    line: ["Queued", "Planning"].contains(d.run.status) ? "Planning the work…" : d.run.status == "Synthesizing" ? "Merging the findings…" : (d.planSummary ?? "Plan ready"))
+                    line: ceoLine(d))
             Rectangle().fill(.quaternary).frame(width: 1, height: 14)
             let l = latest(d.members)
             if l.isEmpty {
@@ -422,7 +475,7 @@ struct TeamRunView: View {
             ForEach(l) { m in WorkerNode(m: m, earlier: d.members.filter { $0.key == m.key && $0.id != m.id }) }
             Rectangle().fill(.quaternary).frame(width: 1, height: 14)
             OrgNode(symbol: "checkmark.seal.fill", title: "Critic", model: d.ceoModel, live: d.stage == "critic",
-                    line: d.run.status == "Reviewing" ? "Reviewing the brief…" : (TeamText.verdict(d.run.reviewVerdict) ?? d.criticSummary ?? "Reviews before anything reaches you"))
+                    line: criticLine(d))
         }
     }
 
@@ -459,6 +512,15 @@ struct WorkerNode: View {
     let m: TeamMember
     let earlier: [TeamMember]
     @State private var open = false
+
+    private var meta: String {
+        var parts: [String] = [m.key, m.role, TeamText.taskLabel(m.status)]
+        if m.attempt > 1 { parts.append("attempt \(m.attempt)/\(m.maxAttempts)") }
+        if m.round > 0 { parts.append("revision \(m.round)") }
+        if m.status == "Succeeded" { parts.append("\(m.findings) findings, \(m.sources) sources") }
+        parts.append(TeamText.usd(m.costUsd))
+        return parts.joined(separator: " · ")
+    }
     var body: some View {
         Card(tint: TeamText.taskColor(m.status)) {
             Button { withAnimation(.snappy) { open.toggle() } } label: {
@@ -469,11 +531,7 @@ struct WorkerNode: View {
                         Spacer()
                         if m.status == "Running" { ProgressView().controlSize(.mini) }
                     }
-                    Text(([m.key, m.role, TeamText.taskLabel(m.status)]
-                          + (m.attempt > 1 ? ["attempt \(m.attempt)/\(m.maxAttempts)"] : [])
-                          + (m.round > 0 ? ["revision \(m.round)"] : [])
-                          + (m.status == "Succeeded" ? ["\(m.findings) findings, \(m.sources) sources"] : [])
-                          + [TeamText.usd(m.costUsd)]).joined(separator: " · "))
+                    Text(meta)
                         .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.leading)
                 }
             }
@@ -513,5 +571,14 @@ struct BriefText: View {
 
     private func inline(_ s: String) -> AttributedString {
         (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
+    }
+}
+
+extension TeamRunSummary {
+    /// Activity shows running team runs and briefs finished in the last 6 hours.
+    var showInActivity: Bool {
+        if isActive { return true }
+        guard let done = completedAt else { return false }
+        return Date().timeIntervalSince(done) < 6 * 3600
     }
 }
