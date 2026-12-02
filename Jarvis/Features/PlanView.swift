@@ -27,6 +27,21 @@ struct PlanView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("plan.alarms")
+                    NavigationLink(value: Route.finance) {
+                        Card {
+                            HStack {
+                                Image(systemName: "chart.bar.doc.horizontal").font(.title2).foregroundStyle(Theme.accent)
+                                VStack(alignment: .leading) {
+                                    Text("Finance").font(.headline).foregroundStyle(.primary)
+                                    Text("Company and private cash flow, anomalies").font(.subheadline).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("plan.finance")
                     let ts = Array((todos.value ?? []).prefix(30))
                     if !ts.isEmpty {
                         SectionHeader(title: "To do", count: ts.count)

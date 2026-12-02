@@ -8,6 +8,8 @@ struct AppAccount: Codable, Sendable, Hashable {
     let lastError: String?
     let lastUsedAt: Date?
     let isDefault: Bool?
+    let health: String?
+    let healthText: String?
 }
 
 struct AppRow: Codable, Sendable, Hashable, Identifiable {
@@ -28,7 +30,7 @@ struct AppRow: Codable, Sendable, Hashable, Identifiable {
         case "github": "GitHub"
         case "whatsapp": "WhatsApp"
         case "google": "Google (Gmail + Calendar)"
-        default: key.prefix(1).uppercased() + key.dropFirst()
+        default: kind == "token" ? nameHe : key.prefix(1).uppercased() + key.dropFirst()
         }
     }
     var symbol: String {
@@ -38,7 +40,12 @@ struct AppRow: Codable, Sendable, Hashable, Identifiable {
         case "instagram": "camera.fill"
         case "notion": "doc.text.fill"
         case "discord", "telegram", "whatsapp": "message.fill"
-        case "momentum", "forma": "app.fill"
+        case "momentum": "checklist"
+        case "forma": "figure.strengthtraining.traditional"
+        case "basta": "briefcase.fill"
+        case "tickit": "ticket.fill"
+        case "aicom": "cart.fill"
+        case "cue": "text.quote"
         default: "link"
         }
     }
@@ -102,7 +109,7 @@ private struct AppLine: View {
             Image(systemName: app.symbol).font(.title3).foregroundStyle(Theme.accent).frame(width: 30)
             VStack(alignment: .leading, spacing: 2) {
                 Text(app.name).font(.body.weight(.medium)).foregroundStyle(.primary)
-                if app.needsReauth { Text("Needs reconnecting").font(.caption).foregroundStyle(Theme.urgent) }
+                if app.needsReauth { Text(app.accounts.first { $0.status == "NeedsReauth" }?.healthText ?? "Needs reconnecting").font(.caption).foregroundStyle(Theme.urgent) }
                 else if app.connected { Text(app.accounts.map(\.label).joined(separator: " · ").ifEmpty(app.account?.label ?? "Connected")).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             }
         }
@@ -158,6 +165,7 @@ struct AppDetailView: View {
     @State private var confirmDisconnect: AppAccount?
     @State private var output: String?
     @State private var busy = false
+    @State private var tokenFor: AppRow?
 
     private var app: AppRow? { apps.value?.first { $0.key == key } }
 
@@ -170,13 +178,22 @@ struct AppDetailView: View {
                             HStack {
                                 Text(acc.label).font(.body.weight(.medium))
                                 Spacer()
-                                StatusPill(text: acc.status == "NeedsReauth" ? "Reconnect" : "Connected", color: acc.status == "NeedsReauth" ? Theme.urgent : Theme.ok)
+                                StatusPill(text: acc.status == "NeedsReauth" ? (acc.health == "expired" ? "Expired" : acc.health == "revoked" ? "Revoked" : "Reconnect") : "Connected", color: acc.status == "NeedsReauth" ? Theme.urgent : Theme.ok)
                             }
-                            if let e = acc.lastError { Text(e).font(.caption).foregroundStyle(Theme.urgent) }
+                            if let h = acc.healthText, app.kind == "token", acc.health != "connected" { Text(h).font(.caption).foregroundStyle(Theme.urgent) }
+                            else if let e = acc.lastError { Text(e).font(.caption).foregroundStyle(Theme.urgent) }
                             if let u = acc.lastUsedAt { Text("Last used \(u.ago)").font(.caption2).foregroundStyle(.tertiary) }
                             HStack {
                                 if acc.status == "NeedsReauth" && app.kind == "oauth" {
                                     Button("Reconnect") { Task { await AppConnect.start(app, auth: auth); await apps.load() } }.buttonStyle(.glassProminent)
+                                }
+                                if acc.status == "NeedsReauth" && app.kind == "token" {
+                                    Button("Paste new token") { tokenFor = app }.buttonStyle(.glassProminent)
+                                }
+                                if app.kind == "token" {
+                                    Button("Check now") {
+                                        Task { await Toaster.shared.run("Checked") { try await API.shared.post("/api/apps/\(key)/check") }; await apps.load() }
+                                    }.buttonStyle(.glass)
                                 }
                                 if app.kind != "server" {
                                     Button("Disconnect", role: .destructive) { confirmDisconnect = acc }.buttonStyle(.glass)
@@ -189,6 +206,7 @@ struct AppDetailView: View {
                         Button { Task { await AppConnect.start(app, auth: auth); await apps.load() } } label: { Label("Add another account", systemImage: "plus") }
                     }
                 }
+                if app.kind == "token" && !app.accounts.isEmpty { ConnectorSections(key: key, name: app.name) }
 
                 let acts = actions(for: app.key)
                 if !acts.isEmpty {
@@ -208,6 +226,7 @@ struct AppDetailView: View {
         .navigationTitle(app?.name ?? "App")
         .navigationBarTitleDisplayMode(.inline)
         .live(apps, every: 60)
+        .sheet(item: $tokenFor) { app in TokenSheet(app: app) { Task { await apps.load() } } }
         .confirmationDialog("Disconnect \(confirmDisconnect?.label ?? "")?", isPresented: Binding(get: { confirmDisconnect != nil }, set: { if !$0 { confirmDisconnect = nil } }), titleVisibility: .visible) {
             Button("Disconnect", role: .destructive) {
                 guard let acc = confirmDisconnect else { return }

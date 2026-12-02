@@ -48,6 +48,9 @@ enum DemoData {
         case "/api/knowledge/memories": return memories
         case "/api/personality": return persona
         case "/api/mission": return mission
+        case "/api/connections/apps": return connectionApps
+        case "/api/apps": return connectorStatus
+        case "/api/apps/momentum/operations": return momentumOperations
         case "/api/team/runs": return teamRuns
         case "/api/team/settings": return #"{"limits":{"maxParallel":3,"maxWorkers":5,"maxAttempts":2,"maxRevisionRounds":1,"perRunUsd":2,"monthlyUsd":25,"maxSearchesPerWorker":5,"ceoModel":"claude-opus-5-5","workerModel":"claude-sonnet-5-5"},"monthToDateUsd":1.42,"modelAvailable":true}"#
         default:
@@ -102,6 +105,10 @@ enum DemoData {
      {"id":"rt2","name":"Industry radar","instruction":"News about my market and competitors","schedule":"weekly sun 09:00","kind":"research","status":"Active","nextRunAt":"\(iso(-4000))","lastResult":"delivered (sent on Discord)"},
      {"id":"rt3","name":"Game results","instruction":"Last night's results","schedule":"every 24h","kind":"research","status":"Paused","nextRunAt":"\(iso(-600))"}]
     """ }
+
+    static let connectionApps = #"[{"key":"momentum","nameHe":"Momentum","configured":true,"kind":"token","tokenPrefix":"mom_pat_","tokenHint":"In Momentum: Settings → Connect to Jarvis → New token → paste it here.","capabilities":["Everything you see in Momentum"],"accounts":[{"id":"a1","label":"Ilay","status":"Connected","health":"connected","healthText":"Connected","lastUsedAt":"2026-12-02T08:00:00Z","isDefault":true}]},{"key":"forma","nameHe":"FORMA","configured":true,"kind":"token","capabilities":["Workouts, runs, nutrition"],"accounts":[{"id":"a2","label":"Ilay","status":"Connected","health":"connected","healthText":"Connected","lastUsedAt":"2026-12-02T07:30:00Z","isDefault":true}]},{"key":"basta","nameHe":"Basta","configured":true,"kind":"token","capabilities":["Your business"],"accounts":[{"id":"a3","label":"Ilay's studio","status":"NeedsReauth","health":"expired","healthText":"Token expired: create a new one in Basta and reconnect","lastError":"[expired] Basta rejected the token","isDefault":true}]},{"key":"cue","nameHe":"Cue","configured":true,"kind":"token","capabilities":["Your scripts"],"accounts":[]},{"key":"github","nameHe":"GitHub","configured":true,"kind":"oauth","capabilities":[],"accounts":[{"id":"g1","label":"Doc3321","status":"Connected","isDefault":true}]}]"#
+    static let connectorStatus = #"[{"key":"momentum","name":"Momentum","description":"planner","configured":true,"health":"connected","autonomy":true,"enabled":true,"alwaysAsks":["Deleting or cancelling","Anything with money","Publishing","Sending to or showing other people"]},{"key":"forma","name":"FORMA","description":"fitness","configured":true,"health":"connected","autonomy":false,"enabled":true,"alwaysAsks":["Deleting or cancelling"]}]"#
+    static let momentumOperations = #"{"source":"live","note":null,"total":4,"operations":[{"operation":"getToday","summary":"Today at a glance","method":"GET","risk":"read","params":[]},{"operation":"listTasks","summary":"List tasks","method":"GET","risk":"read","params":[]},{"operation":"createTask","summary":"Create a task","method":"POST","risk":"write","params":[]},{"operation":"deleteTask","summary":"Delete a task","method":"DELETE","risk":"destructive","params":[{"name":"id","in":"path","required":true}]}]}"#
 
     static let autonomy = #"{"switches":[{"key":"email_draft","label":"Write email drafts in my Gmail (I send them myself)","group":"Email","enabled":true,"risk":2},{"key":"email_organize","label":"Organize my inbox: archive, mark read, label (never deletes)","group":"Email","enabled":true,"risk":2},{"key":"email_send","label":"Send emails for me","group":"Email","enabled":false,"risk":2},{"key":"agent_booking","label":"Make bookings and reservations (no payment)","group":"Agent","enabled":false,"risk":2},{"key":"agent_forms","label":"Submit forms on websites","group":"Agent","enabled":false,"risk":2}],"alwaysAsks":["Buying anything","Payments and money transfers","Public posts","Deleting data","Account and security changes"]}"#
 

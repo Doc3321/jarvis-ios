@@ -117,4 +117,23 @@ final class ScreenshotTests: XCTestCase {
         sleep(2)
         shot(app, "13-inbox-dark")
     }
+
+    func test08_AppConnectors() {
+        let app = launch(control: true)
+        XCTAssertTrue(app.navigationBars["Control"].waitForExistence(timeout: 10))
+        let apps = app.buttons["Apps & accounts"]
+        for _ in 0..<4 where !apps.exists { app.swipeUp() }
+        XCTAssertTrue(apps.waitForExistence(timeout: 5))
+        apps.tap()
+        XCTAssertTrue(app.navigationBars["Apps & accounts"].waitForExistence(timeout: 5))
+        sleep(1)
+        shot(app, "15-apps")
+        app.staticTexts["Momentum"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Momentum"].waitForExistence(timeout: 5))
+        sleep(1)
+        shot(app, "16-app-connector")
+        let ops = app.buttons["What Jarvis can do here"]
+        for _ in 0..<3 where !ops.exists { app.swipeUp() }
+        if ops.waitForExistence(timeout: 3) { ops.tap(); sleep(1); shot(app, "17-app-operations") }
+    }
 }

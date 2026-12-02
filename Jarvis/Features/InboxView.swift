@@ -249,6 +249,7 @@ enum Route: Hashable {
     case minimal
     case context
     case aiChats, goals, knowledge, actionsHistory, apps, codeHandoffs, workspaceTasks, calls
+    case finance
     case goal(String)
     case assignment(String)
     case team
@@ -283,6 +284,7 @@ enum Route: Hashable {
         case .codeHandoffs: CodeHandoffsView()
         case .workspaceTasks: WorkspaceTasksView()
         case .calls: CallsSettingsView()
+        case .finance: FinanceView()
         case .goal(let id): GoalDetailView(id: id)
         case .assignment(let id): AssignmentView(id: id)
         case .team: TeamListView()
