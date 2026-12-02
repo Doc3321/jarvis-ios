@@ -28,7 +28,7 @@ struct ConnectorSections: View {
                     Task { await Toaster.shared.run(on ? "\(name) on" : "\(name) off") { try await API.shared.put("/api/apps/\(key)/enabled", ["enabled": on]) }; await status.load() }
                 }))
                 Toggle("Everyday changes without asking", isOn: Binding(get: { me.autonomy }, set: { on in
-                    Task { await Toaster.shared.run("Saved") { try await API.shared.put("/api/autonomy", AutonomyToggle(key: "app_\(key)", enabled: on)) }; await status.load() }
+                    Task { await Toaster.shared.run("Saved") { try await API.shared.put("/api/autonomy", ConnectorAutonomyBody(key: "app_\(key)", enabled: on)) }; await status.load() }
                 }))
                 .disabled(!me.enabled)
             } header: { Text("Jarvis in \(name)") } footer: {
@@ -43,7 +43,7 @@ struct ConnectorSections: View {
     }
 }
 
-private struct AutonomyToggle: Encodable, Sendable { let key: String; let enabled: Bool }
+private struct ConnectorAutonomyBody: Encodable, Sendable { let key: String; let enabled: Bool }
 
 struct ConnectorOperation: Codable, Sendable, Hashable, Identifiable {
     struct Param: Codable, Sendable, Hashable { let name: String; let `in`: String; let required: Bool }
