@@ -33,6 +33,11 @@ enum DemoData {
         }
         switch path {
         case "/api/today": return today
+        case "/api/sections": return #"[{"key":"business","name":"Business","tagline":"Products and revenue","activeGoals":2,"agents":[{"key":"jarvis","name":"Jarvis","kind":"jarvis","charter":""}]},{"key":"creative","name":"Creative","tagline":"Making things","activeGoals":0,"agents":[{"key":"media_lead","name":"Head of Media","kind":"lead","charter":""}]},{"key":"personal_brand","name":"Personal brand","tagline":"Audience and voice","activeGoals":1,"agents":[{"key":"cmo","name":"CMO","kind":"specialist","charter":""}]}]"#
+        case "/api/specialists": return "[]"
+        case "/api/specialists/departments": return "[]"
+        case "/api/media": return #"{"uploads":[]}"#
+        case "/api/group": return #"{"room":"group","available":true,"members":[{"key":"jarvis","name":"Jarvis"},{"key":"cmo","name":"CMO"}],"messages":[],"todayDone":false}"#
         case "/api/agent-tasks": return agentTasks
         case "/api/actions": return actions
         case "/api/asks": return "[]"

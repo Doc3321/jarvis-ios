@@ -63,6 +63,9 @@ struct ActivityView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     NavigationLink(value: Route.team) { Image(systemName: "person.3") }.accessibilityLabel("Team").accessibilityIdentifier("activity.team")
                 }
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink(value: Route.work) { Image(systemName: "square.grid.2x2") }.accessibilityLabel("Work").accessibilityIdentifier("activity.work")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { newTask = true } label: { Image(systemName: "plus") }.accessibilityLabel("New agent task").accessibilityIdentifier("activity.new")
                 }

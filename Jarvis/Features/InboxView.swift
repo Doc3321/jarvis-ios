@@ -256,6 +256,10 @@ enum Route: Hashable {
     case teamRun(String)
     case alert(String)
     case alertSettings, costs, brief
+    case work, group, uploads
+    case section(String)
+    case specialist(String)
+    case specialistThread(String)
 
     @MainActor @ViewBuilder
     var view: some View {
@@ -289,6 +293,12 @@ enum Route: Hashable {
         case .assignment(let id): AssignmentView(id: id)
         case .team: TeamListView()
         case .teamRun(let id): TeamRunView(id: id)
+        case .work: WorkView()
+        case .group: GroupView()
+        case .uploads: UploadsView()
+        case .section(let key): WorkSectionView(key: key)
+        case .specialist(let key): SpecialistView(key: key)
+        case .specialistThread(let id): SpecialistThreadView(threadId: id)
         }
     }
 }

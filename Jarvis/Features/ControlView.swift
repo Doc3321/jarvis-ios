@@ -46,6 +46,12 @@ struct ControlView: View {
                     Button { dismiss(); AppRouter.shared.open(.dock) } label: { Label("Dock mode (clap to talk)", systemImage: "hands.clap") }
                 } header: { Text("What he does") }
 
+                Section("Work") {
+                    NavigationLink(value: Route.work) { Label("Sections & agents", systemImage: "square.grid.2x2") }
+                    NavigationLink(value: Route.group) { Label("The group", systemImage: "bubble.left.and.bubble.right") }
+                    NavigationLink(value: Route.uploads) { Label("Uploads", systemImage: "paperclip") }
+                }
+
                 Section("Who he is") {
                     NavigationLink(value: Route.voice) { Label("Voice", systemImage: "waveform") }
                     NavigationLink(value: Route.persona) { Label("Personality", systemImage: "person.crop.circle") }
