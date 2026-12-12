@@ -91,39 +91,6 @@ struct AgentTask: Codable, Sendable, Identifiable, Hashable {
     }
 }
 
-/// A task on Jarvis's own computer (computer use, /api/computer/tasks). Clicks on Buy/Send/Delete-like buttons wait for
-/// the owner's OK (pendingApprovalId); sign-ins and CAPTCHAs wait for him to take over (WaitingOwner).
-struct ComputerTask: Codable, Sendable, Identifiable, Hashable {
-    let id: String
-    let title: String
-    let instruction: String?
-    let status: String
-    let origin: String?
-    var waitingFor: String? = nil
-    var help: String? = nil
-    var pendingApprovalId: String? = nil
-    var result: String? = nil
-    var error: String? = nil
-    var costUsd: Double? = nil
-    let createdAt: Date
-    var updatedAt: Date? = nil
-    var completedAt: Date? = nil
-
-    var isOpen: Bool { ["Queued", "Running", "WaitingApproval", "WaitingOwner"].contains(status) }
-    var statusLabel: String {
-        switch status {
-        case "Queued": "Queued"
-        case "Running": "Working on his computer"
-        case "WaitingApproval": "Needs your OK"
-        case "WaitingOwner": "Needs you on his computer"
-        case "Succeeded": "Done"
-        case "Failed": "Couldn't finish"
-        case "Cancelled": "Cancelled"
-        default: status
-        }
-    }
-}
-
 struct ExternalAction: Codable, Sendable, Identifiable, Hashable {
     let id: String
     let tool: String

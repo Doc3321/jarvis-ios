@@ -8,7 +8,6 @@ enum InboxItem: Identifiable, Hashable {
     case uncertain(actionId: String, title: String, detail: String, at: Date)
     case handoff(HandoffAgent)
     case ask(OwnerAsk)
-    case computer(ComputerTask)
 
     var id: String {
         switch self {
@@ -18,7 +17,6 @@ enum InboxItem: Identifiable, Hashable {
         case .uncertain(let a, _, _, _): "u:\(a)"
         case .handoff(let h): "h:\(h.id)"
         case .ask(let a): "k:\(a.id)"
-        case .computer(let t): "c:\(t.id)"
         }
     }
 
@@ -28,7 +26,6 @@ enum InboxItem: Identifiable, Hashable {
         case .approval(_, _, _, _, _, let at), .browser(_, _, _, let at), .uncertain(_, _, _, let at): at
         case .handoff(let h): h.lastUpdateAt
         case .ask(let a): a.createdAt
-        case .computer(let t): t.updatedAt ?? t.createdAt
         }
     }
 
@@ -38,11 +35,9 @@ enum InboxItem: Identifiable, Hashable {
         return false
     }
 
-    static func build(today: Today?, tasks: [AgentTask]?, actions: [ExternalAction]?, asks: [OwnerAsk]? = nil, computer: [ComputerTask]? = nil) -> [InboxItem] {
+    static func build(today: Today?, tasks: [AgentTask]?, actions: [ExternalAction]?, asks: [OwnerAsk]? = nil) -> [InboxItem] {
         var items: [InboxItem] = []
-        // A computer-use click approval is also an ExternalAction: show it once, on the computer card.
-        let taskApprovals = Set((tasks ?? []).compactMap { $0.approval?.id }).union((computer ?? []).compactMap(\.pendingApprovalId))
-        for t in computer ?? [] where t.status == "WaitingOwner" || (t.status == "WaitingApproval" && t.pendingApprovalId != nil) { items.append(.computer(t)) }
+        let taskApprovals = Set((tasks ?? []).compactMap { $0.approval?.id })
         for d in today?.decisions ?? [] { items.append(.decision(d)) }
         for t in tasks ?? [] {
             if t.status == "WaitingApproval", let a = t.approval {
@@ -79,11 +74,10 @@ final class InboxModel {
     let asks = Resource<[OwnerAsk]>("/api/asks")
     let alerts = Resource<[AlertItem]>("/api/alerts")
     let daily = Resource<DailyToday>("/api/daily/today")
-    let computer = Resource<[ComputerTask]>("/api/computer/tasks?take=10")
     /// Alerts worth showing: open ones, plus resolved ones he hasn't read yet (so a tap on an old push lands on "resolved").
     var visibleAlerts: [AlertItem] { (alerts.value ?? []).filter { !$0.resolved || $0.unread }.prefix(10).map { $0 } }
 
-    var items: [InboxItem] { InboxItem.build(today: today.value, tasks: tasks.value, actions: actions.value, asks: asks.value, computer: computer.value) }
+    var items: [InboxItem] { InboxItem.build(today: today.value, tasks: tasks.value, actions: actions.value, asks: asks.value) }
     var loaded: Bool { today.value != nil }
     var error: String? { today.error ?? tasks.error ?? actions.error }
 
@@ -94,8 +88,7 @@ final class InboxModel {
         async let d: Void = asks.load()
         async let e: Void = alerts.load()
         async let f: Void = daily.load()
-        async let g: Void = computer.load()
-        _ = await (a, b, c, d, e, f, g)
+        _ = await (a, b, c, d, e, f)
         if let t = tasks.value { AgentActivities.sync(t) }
     }
 }
@@ -223,9 +216,6 @@ struct InboxCard: View {
         case .ask(let a):
             AskCard(ask: a)
 
-        case .computer(let t):
-            ComputerTaskCard(t: t, actions: true)
-
         case .handoff(let h):
             NavigationLink(value: Route.assignment(h.id)) {
                 Card(tint: Theme.accent) {
@@ -248,7 +238,6 @@ struct InboxCard: View {
 enum Route: Hashable {
     case decision(String)
     case browser
-    case computer
     case agent
     case routines
     case autonomy
@@ -281,7 +270,6 @@ enum Route: Hashable {
         case .costs: CostsView()
         case .brief: ProjectBriefView()
         case .browser: BrowserView()
-        case .computer: ComputerView()
         case .agent: AgentView()
         case .routines: RoutinesView()
         case .autonomy: AutonomyView()
