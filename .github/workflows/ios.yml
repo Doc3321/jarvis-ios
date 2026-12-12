@@ -18,18 +18,21 @@ concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true
 
+# App Store Connect requires the iOS 27 SDK for uploads from April 2027 (ITMS-90725). The macos-26 image has
+# only Xcode 26 (iOS 26.x SDK); Xcode 27 ships on the separate `xcode-27` runner label.
+env:
+  XCODE_VERSION: "27.1"
+  MIN_IOS_SDK: "27"
+
 jobs:
   build:
     name: Build + screenshots (simulator)
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: Xcode
-        run: |
-          ls -d /Applications/Xcode*.app
-          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1); [ -n "$XC" ] || XC=/Applications/Xcode.app
-          sudo xcode-select -s "$XC"; xcodebuild -version
+      - name: Xcode (pinned) + SDK preflight
+        run: bash scripts/xcode-preflight.sh
       - name: Generate project
         run: brew install xcodegen >/dev/null && xcodegen generate
       - name: Pick simulator
@@ -45,6 +48,12 @@ jobs:
             -resultBundlePath build/Tests.xcresult CODE_SIGNING_ALLOWED=NO JARVIS_TEAM_ID= 2>&1 | tee build/xcodebuild.log | xcbeautify || true
           grep -E "error:|\*\* TEST|\*\* BUILD" build/xcodebuild.log | tail -40
           grep -q "\*\* TEST SUCCEEDED \*\*" build/xcodebuild.log
+      - name: Release archive (unsigned, never uploaded) + SDK check
+        run: |
+          set -o pipefail
+          xcodebuild archive -project Jarvis.xcodeproj -scheme Jarvis -configuration Release -destination "generic/platform=iOS" \
+            -archivePath build/Check.xcarchive CODE_SIGNING_ALLOWED=NO JARVIS_TEAM_ID= 2>&1 | tee build/archive.log | xcbeautify
+          bash scripts/check-archive-sdk.sh build/Check.xcarchive
       - name: Export screenshots
         if: always()
         run: |
@@ -58,13 +67,14 @@ jobs:
           path: |
             build/shots
             build/xcodebuild.log
+            build/archive.log
           retention-days: 14
 
   testflight:
     name: Sign + upload to TestFlight
     needs: build
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.testflight }}
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -73,14 +83,14 @@ jobs:
       JARVIS_HOST: ${{ secrets.JARVIS_HOST }}
     steps:
       - uses: actions/checkout@v4
-      - name: Xcode
-        run: |
-          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1); [ -n "$XC" ] || XC=/Applications/Xcode.app
-          sudo xcode-select -s "$XC"; xcodebuild -version
+      - name: Xcode (pinned) + SDK preflight
+        run: bash scripts/xcode-preflight.sh
       - name: App Store Connect key
         run: |
           [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ] && [ -n "$APPLE_TEAM_ID" ] && [ -n "$JARVIS_HOST" ] || { echo "Missing secrets ASC_KEY_ID / ASC_ISSUER_ID / APPLE_TEAM_ID / ASC_KEY_P8 / JARVIS_HOST"; exit 1; }
           mkdir -p ~/private_keys && printf '%s' "${{ secrets.ASC_KEY_P8 }}" > ~/private_keys/AuthKey_${ASC_KEY_ID}.p8
+      - name: Snapshot development certificates
+        run: python3 scripts/asc-certs.py snapshot build-certs.json || true
       - name: Generate project
         run: brew install xcodegen >/dev/null && xcodegen generate
       - name: Archive (signed, automatic signing via API key)
@@ -90,6 +100,8 @@ jobs:
             -archivePath build/Jarvis.xcarchive -allowProvisioningUpdates \
             -authenticationKeyPath ~/private_keys/AuthKey_${ASC_KEY_ID}.p8 -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             JARVIS_TEAM_ID="$APPLE_TEAM_ID" JARVIS_HOST="$JARVIS_HOST" CURRENT_PROJECT_VERSION="${{ github.run_number }}" | xcbeautify
+      - name: Check the archived app's SDK
+        run: bash scripts/check-archive-sdk.sh build/Jarvis.xcarchive
       - name: Upload to TestFlight
         run: |
           cat > build/ExportOptions.plist <<EOF
@@ -106,6 +118,9 @@ jobs:
           set -o pipefail
           xcodebuild -exportArchive -archivePath build/Jarvis.xcarchive -exportOptionsPlist build/ExportOptions.plist -exportPath build/export \
             -allowProvisioningUpdates -authenticationKeyPath ~/private_keys/AuthKey_${ASC_KEY_ID}.p8 -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" | xcbeautify
+      - name: Revoke this run's development certificate
+        if: always()
+        run: python3 scripts/asc-certs.py cleanup build-certs.json || true
       - name: Clean up key
         if: always()
         run: rm -rf ~/private_keys
