@@ -16,7 +16,7 @@ Needs ASC_KEY_ID, ASC_ISSUER_ID and ~/private_keys/AuthKey_<id>.p8. Python stdli
 import base64, json, os, subprocess, sys, time, urllib.request, urllib.error
 
 API = "https://api.appstoreconnect.apple.com/v1"
-DEV_TYPES = {"DEVELOPMENT", "IOS_DEVELOPMENT"}
+DEV_TYPES = {"DEVELOPMENT", "IOS_DEVELOPMENT", "APPLE_DEVELOPMENT", "MAC_APP_DEVELOPMENT"}
 API_NAME = "Created via API"
 
 
@@ -60,7 +60,8 @@ def dev_certs():
     certs, path = [], "/certificates?limit=200&fields[certificates]=name,certificateType,serialNumber,expirationDate"
     while path:
         page = call("GET", path)
-        certs += [c for c in page["data"] if c["attributes"]["certificateType"] in DEV_TYPES]
+        certs += [c for c in page["data"] if c["attributes"]["certificateType"] in DEV_TYPES
+                  or ("DEVELOPMENT" in c["attributes"]["certificateType"] and "DISTRIBUTION" not in c["attributes"]["certificateType"])]
         nxt = page.get("links", {}).get("next")
         path = nxt[len(API):] if nxt else None
     return certs
