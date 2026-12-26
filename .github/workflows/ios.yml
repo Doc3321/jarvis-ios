@@ -9,6 +9,10 @@ on:
         description: "Sign and upload to TestFlight"
         type: boolean
         default: false
+      skip_ui_tests:
+        description: "Skip the UI test jobs (lets a TestFlight upload go ahead without waiting for them)"
+        type: boolean
+        default: false
 
 # Only the owner's pushes and manual runs build. No pull_request trigger: secrets never reach forks.
 permissions:
@@ -29,6 +33,7 @@ jobs:
   # five minutes instead of taking the whole run with it. Any test missing from the list fails the "archive" job.
   ui:
     name: UI tests (${{ matrix.part.name }})
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_ui_tests) }}
     runs-on: xcode-27
     timeout-minutes: 90
     strategy:
@@ -103,7 +108,8 @@ jobs:
   testflight:
     name: Sign + upload to TestFlight
     needs: [ui, archive]
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.testflight }}
+    # A skipped ui job (skip_ui_tests) is fine; a failed or cancelled one still blocks the upload.
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.testflight && needs.archive.result == 'success' && (needs.ui.result == 'success' || needs.ui.result == 'skipped') }}
     runs-on: xcode-27
     timeout-minutes: 90
     env:
