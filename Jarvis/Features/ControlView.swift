@@ -25,13 +25,15 @@ struct ControlView: View {
                 }
 
                 Section("Quiet hours") {
-                    if !quietLoaded { HStack { Text(settings.error ?? "Loading").foregroundStyle(.secondary); Spacer(); if settings.error == nil { ProgressView() } } } else {
-                    DatePicker("From", selection: $quietStart, displayedComponents: .hourAndMinute)
-                    DatePicker("Until", selection: $quietEnd, displayedComponents: .hourAndMinute)
-                    Button("Save quiet hours") {
-                        let b = ["quietStart": Self.hms(quietStart), "quietEnd": Self.hms(quietEnd)]
-                        Task { await Toaster.shared.run("Saved") { try await API.shared.put("/api/settings", b) }; await settings.load() }
-                    }
+                    if quietLoaded {
+                        DatePicker("From", selection: $quietStart, displayedComponents: .hourAndMinute)
+                        DatePicker("Until", selection: $quietEnd, displayedComponents: .hourAndMinute)
+                        Button("Save quiet hours") {
+                            let b = ["quietStart": Self.hms(quietStart), "quietEnd": Self.hms(quietEnd)]
+                            Task { await Toaster.shared.run("Saved") { try await API.shared.put("/api/settings", b) }; await settings.load() }
+                        }
+                    } else {
+                        Text(settings.error ?? "Loading").foregroundStyle(.secondary)
                     }
                 }
 

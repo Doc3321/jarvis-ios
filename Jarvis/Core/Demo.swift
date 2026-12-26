@@ -51,6 +51,8 @@ enum DemoData {
         case "/api/computer/tasks": return computerTasks
         case "/api/computer": return #"{"configured":true,"enabled":true,"switchedOff":false,"control":{"state":"Idle"},"desktop":{"state":"ready"}}"#
         case "/api/ops": return ops
+        case "/api/fleet": return ProcessInfo.processInfo.arguments.contains("-one-server") ? #"{"configured":false,"error":null,"at":null,"hosts":[]}"# : fleet
+        case "/api/fleet/logs": return #"{"container":"shop-web-1","log":"10:02:11 server started on :3000\n10:02:14 GET / 200 31ms\n10:03:40 GET /prices 200 18ms"}"#
         case "/api/ops/logs": return #"{"container":"shop-web-1","log":"10:02:11 server started on :3000\n10:02:14 GET / 200 31ms\n10:03:40 GET /prices 200 18ms"}"#
         case "/api/actions": return actions
         case "/api/asks": return "[]"
@@ -122,6 +124,15 @@ enum DemoData {
             UIBezierPath(roundedRect: CGRect(x: 330, y: 140, width: 180, height: 340), cornerRadius: 28).fill()
         }
     }
+
+    static var fleet: String { """
+    {"configured":true,"error":null,"at":"\(iso(1))","hosts":[
+     {"name":"main","label":"Main","ok":true,"error":null,"load":[0.8,0.6,0.5],"cpus":8,"memTotalBytes":25000000000,"memAvailableBytes":11000000000,"diskUsedPct":77,"diskFreeBytes":92000000000,"diskTotalBytes":400000000000,"uptimeSeconds":3500000,"rebootRequired":false,
+      "containers":[{"name":"shop-web-1","project":"shop","state":"running","status":"Up 4 days","health":"healthy","restartable":true},{"name":"shop-db-1","project":"shop","state":"running","status":"Up 4 days","health":"healthy","restartable":false},{"name":"shop-migrate-1","project":"shop","state":"exited","status":"Exited (0) 4 days ago","exitCode":0,"restartable":true}]},
+     {"name":"jobs","label":"Jobs","ok":true,"error":null,"load":[1.9,1.4,1.1],"cpus":4,"memTotalBytes":8000000000,"memAvailableBytes":900000000,"diskUsedPct":41,"diskFreeBytes":94000000000,"diskTotalBytes":160000000000,"uptimeSeconds":900000,"rebootRequired":true,
+      "containers":[{"name":"queue-worker-1","project":"queue","state":"exited","status":"Exited (1) 12 minutes ago","exitCode":1,"restartable":true}]},
+     {"name":"home","label":"Home","ok":false,"error":"No answer for 6 minutes.","rebootRequired":false}]}
+    """ }
 
     static var ops: String { """
     {"configured":true,"checkedAt":"\(iso(2))","error":null,"autoRestart":true,"resolved":[],

@@ -5,9 +5,9 @@ import XCTest
 final class ScreenshotTests: XCTestCase {
     override func setUp() { continueAfterFailure = true }
 
-    private func launch(tab: String = "inbox", control: Bool = false) -> XCUIApplication {
+    private func launch(tab: String = "inbox", control: Bool = false, extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-demo"]
+        app.launchArguments = ["-demo"] + extra
         app.launchEnvironment["JARVIS_TAB"] = tab
         if control { app.launchEnvironment["JARVIS_CONTROL"] = "1" }
         app.launch()
@@ -32,7 +32,7 @@ final class ScreenshotTests: XCTestCase {
     }
 
     func test07_Servers() {
-        let app = launch(tab: "servers")
+        let app = launch(tab: "servers", extra: ["-one-server"])
         XCTAssertTrue(app.buttons["servers.computer"].waitForExistence(timeout: 10))
         app.swipeUp()
         sleep(1)
@@ -45,6 +45,24 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["shop-web-1"].waitForExistence(timeout: 5))
         sleep(1)
         shot(app, "14b-server-log")
+    }
+
+    func test07b_AllServers() {
+        let app = launch(tab: "servers")
+        let host = app.buttons["servers.host.main"]
+        XCTAssertTrue(host.waitForExistence(timeout: 10))
+        for _ in 0..<4 where !host.isHittable { app.swipeUp() }
+        sleep(1)
+        shot(app, "15-all-servers")
+        host.tap()
+        let web = app.buttons["servers.container.shop-web-1"]
+        XCTAssertTrue(web.waitForExistence(timeout: 5))
+        shot(app, "15b-server")
+        for _ in 0..<4 where !web.isHittable { app.swipeUp() }
+        web.tap()
+        XCTAssertTrue(app.buttons["servers.restart"].waitForExistence(timeout: 5))
+        sleep(1)
+        shot(app, "15c-container")
     }
 
     func test08_Team() {

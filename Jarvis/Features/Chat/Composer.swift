@@ -60,6 +60,7 @@ struct Composer: View {
     @State private var source: AttachSource?
     @State private var recorder = VoiceRecorder()
     @State private var pressed = false
+    @GestureState private var touching = false
     @State private var cancelling = false
     @State private var sendWhenReady = false
     @FocusState private var focused: Bool
@@ -97,6 +98,11 @@ struct Composer: View {
         .onChange(of: box?.items) {
             guard sendWhenReady, let box else { return }
             if box.failed || (box.isEmpty && text.trimmed.isEmpty) { sendWhenReady = false } else if box.ready { send() }
+        }
+        .onChange(of: touching) {
+            // iOS took the touch away (a permission question, a call): onEnded never comes, so nothing may be sent.
+            guard !touching else { return }
+            Task { if pressed && !touching { pressed = false; cancelling = false; finishRecording(keep: false) } }
         }
         .onDisappear { if recorder.recording { _ = recorder.finish(keep: false) } }
     }
@@ -147,6 +153,7 @@ struct Composer: View {
 
     private var hold: some Gesture {
         DragGesture(minimumDistance: 0)
+            .updating($touching) { _, t, _ in t = true }
             .onChanged { v in
                 if !pressed { pressed = true; cancelling = false; startRecording() }
                 cancelling = v.translation.width < -80

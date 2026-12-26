@@ -174,10 +174,10 @@ struct VoiceSettingsView: View {
     private func addOwn() {
         let body = ElOwnVoiceBody(voiceId: pasteId.trimmed, name: pasteName.trimmed.isEmpty ? nil : pasteName.trimmed, use: true)
         Task {
-            await Toaster.shared.run("Voice added") {
+            let ok = await Toaster.shared.run("Voice added") {
                 _ = try await API.shared.post("/api/voice/elevenlabs/voices", body, as: ElOwnVoiceResult.self)
             }
-            pasteId = ""; pasteName = ""
+            if ok { pasteId = ""; pasteName = "" }
             await reload()
         }
     }

@@ -126,7 +126,9 @@ final class API: Sendable {
         }
         guard (200..<300).contains(status) else {
             let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-            throw APIError(status: status, code: j?["error"] as? String ?? "error", message: j?["message"] as? String ?? "Error \(status)")
+            let code = j?["error"] as? String
+            // Some answers put the sentence itself in "error".
+            throw APIError(status: status, code: code ?? "error", message: j?["message"] as? String ?? (code?.contains(" ") == true ? code! : "Error \(status)"))
         }
         return data
     }

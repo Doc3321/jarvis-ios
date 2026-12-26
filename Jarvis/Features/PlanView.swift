@@ -50,7 +50,6 @@ struct PlanView: View {
                                         Text(c.endUtc.clock).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                                     }
                                     .frame(width: 64, alignment: .trailing)
-                                    RoundedRectangle(cornerRadius: 2).fill(c.protected ? Theme.ok : Theme.accent).frame(width: 4, height: 34)
                                     VStack(alignment: .leading) {
                                         Text(c.title).font(.headline)
                                         if c.protected { Text("Protected time").font(.caption).foregroundStyle(Theme.ok) }

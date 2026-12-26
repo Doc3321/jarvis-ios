@@ -80,6 +80,7 @@ struct ComputerStatus: Codable, Sendable {
 
 struct ServersView: View {
     @State private var ops = Resource<OpsState>("/api/ops")
+    @State private var fleet = Resource<FleetState>("/api/fleet")
     @State private var computer = Resource<ComputerStatus>("/api/computer")
     @State private var tasks = Resource<[ComputerTask]>("/api/computer/tasks?take=8")
     @Binding var showControl: Bool
@@ -90,6 +91,7 @@ struct ServersView: View {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     computerCard
                     ForEach((tasks.value ?? []).filter(\.isOpen)) { t in ComputerTaskCard(t: t, actions: true) }
+                    if let f = fleet.value, f.configured { FleetSection(fleet: f) }
                     if let e = ops.error, ops.value == nil { ErrorBanner(text: e) }
                     if let o = ops.value { server(o) } else if ops.error == nil { ProgressView().frame(maxWidth: .infinity).padding(40) }
                 }
@@ -99,8 +101,8 @@ struct ServersView: View {
             .toolbar { ControlButton(show: $showControl) }
             .navigationDestination(for: Route.self) { $0.view }
             .live(every: 10) {
-                async let a: Void = ops.load(); async let b: Void = computer.load(); async let c: Void = tasks.load()
-                _ = await (a, b, c)
+                async let a: Void = ops.load(); async let b: Void = computer.load(); async let c: Void = tasks.load(); async let d: Void = fleet.load()
+                _ = await (a, b, c, d)
             }
         }
     }
@@ -122,16 +124,18 @@ struct ServersView: View {
     }
 
     @ViewBuilder private func server(_ o: OpsState) -> some View {
-        SectionHeader(title: "This server")
+        // With all servers connected, their cards carry the health and apps; this part keeps what only Jarvis's own monitor knows.
+        let all = fleet.value?.configured == true
+        SectionHeader(title: all ? "Where Jarvis runs" : "This server")
         if !o.configured {
             Card { Text("The server monitor isn't switched on, so there is nothing to show yet.").foregroundStyle(Theme.muted) }
         } else {
-            hostCard(o)
+            if !all { hostCard(o) }
             if !o.incidents.isEmpty {
                 SectionHeader(title: "Needs a look", count: o.incidents.count)
                 ForEach(o.incidents) { i in IncidentCard(i: i) { await ops.load() } }
             }
-            if !o.apps.isEmpty {
+            if !all && !o.apps.isEmpty {
                 SectionHeader(title: "Apps", count: o.apps.count)
                 appsCard(o.apps)
             }
@@ -237,7 +241,7 @@ private struct BackupRow: View {
     }
 }
 
-private struct Meter: View {
+struct Meter: View {
     let name: String
     let used: Double
     let detail: String
