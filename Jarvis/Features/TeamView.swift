@@ -208,7 +208,7 @@ struct TeamListView: View {
                         .font(.subheadline).foregroundStyle(.secondary)
                     TextField("What should the team find out?", text: $goal, axis: .vertical)
                         .lineLimit(2...5)
-                        .textFieldStyle(.roundedBorder)
+                        .padding(.horizontal, 16).padding(.vertical, 11).background(Theme.raised, in: .rect(cornerRadius: 22, style: .continuous))
                         .accessibilityIdentifier("team.goal")
                     HStack(spacing: 10) {
                         Button { start(demo: false) } label: { Label("Put the team on it", systemImage: "person.3.fill").frame(maxWidth: .infinity) }

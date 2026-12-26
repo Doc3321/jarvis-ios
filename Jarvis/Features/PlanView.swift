@@ -46,10 +46,10 @@ struct PlanView: View {
                             ForEach(cs) { c in
                                 HStack(spacing: 12) {
                                     VStack(alignment: .trailing) {
-                                        Text(c.startUtc.clock).font(.subheadline.weight(.semibold).monospacedDigit())
+                                        Text(c.startUtc.clock).font(.subheadline.weight(.semibold).monospacedDigit()).lineLimit(1).fixedSize()
                                         Text(c.endUtc.clock).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                                     }
-                                    .frame(width: 64, alignment: .trailing)
+                                    .frame(minWidth: 72, alignment: .trailing)
                                     VStack(alignment: .leading) {
                                         Text(c.title).font(.headline)
                                         if c.protected { Text("Protected time").font(.caption).foregroundStyle(Theme.ok) }

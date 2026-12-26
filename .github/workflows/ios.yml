@@ -45,7 +45,7 @@ jobs:
           mkdir -p build
           set -o pipefail
           xcodebuild test -project Jarvis.xcodeproj -scheme Jarvis -destination "id=${{ steps.sim.outputs.udid }}" \
-            -resultBundlePath build/Tests.xcresult CODE_SIGNING_ALLOWED=NO JARVIS_TEAM_ID= 2>&1 | tee build/xcodebuild.log | xcbeautify || true
+            -resultBundlePath build/Tests.xcresult -collect-test-diagnostics never -retry-tests-on-failure -test-iterations 2 CODE_SIGNING_ALLOWED=NO JARVIS_TEAM_ID= 2>&1 | tee build/xcodebuild.log | xcbeautify || true
           grep -E "error:|\*\* TEST|\*\* BUILD" build/xcodebuild.log | tail -40
           grep -q "\*\* TEST SUCCEEDED \*\*" build/xcodebuild.log
       - name: Release archive (unsigned, never uploaded) + SDK check

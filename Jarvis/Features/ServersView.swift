@@ -342,7 +342,7 @@ struct ServerLogView: View {
                     .padding(16)
             } else if res.error == nil { ProgressView().padding(40) }
         }
-        .defaultScrollAnchor(.bottom)
+        .defaultScrollAnchor(.bottom, for: .initialOffset)
         .navigationTitle(container)
         .navigationBarTitleDisplayMode(.inline)
         .task { await res.load() }              // one read per visit: every read is written to the audit log

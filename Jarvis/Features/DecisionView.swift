@@ -39,7 +39,7 @@ struct DecisionView: View {
                             Text("Or tell him what to do").font(.subheadline.weight(.semibold))
                             TextField("e.g. ask for Thursday instead", text: $custom, axis: .vertical)
                                 .lineLimit(1...4)
-                                .textFieldStyle(.roundedBorder)
+                                .padding(.horizontal, 16).padding(.vertical, 11).background(Theme.raised, in: .rect(cornerRadius: 22, style: .continuous))
                             Button("Update the action") { act("Instruction saved; continuing from there") { try await API.shared.post("/api/decisions/\(id)/answer", ["text": custom, "clientRequestId": clientId()]) } }
                                 .buttonStyle(.quiet)
                                 .disabled(custom.trimmed.isEmpty)
