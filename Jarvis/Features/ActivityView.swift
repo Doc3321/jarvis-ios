@@ -12,7 +12,8 @@ struct AgentsView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
-                    if let e = tasks.error, tasks.value == nil { ErrorBanner(text: e) }
+                    // Also over an old list: otherwise a lost connection looks like agents that are stuck.
+                    if let e = tasks.error { ErrorBanner(text: e) }
                     let threads = AgentThread.build(tasks.value ?? [])
                     let open = threads.filter(\.active)
                     if tasks.value != nil && open.isEmpty {
