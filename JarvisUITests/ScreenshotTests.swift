@@ -5,10 +5,9 @@ import XCTest
 final class ScreenshotTests: XCTestCase {
     override func setUp() { continueAfterFailure = true }
 
-    private func launch(tab: String = "inbox", control: Bool = false, dark: Bool = false) -> XCUIApplication {
+    private func launch(tab: String = "inbox", control: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-demo"]
-        if dark { app.launchEnvironment["JARVIS_DARK"] = "1" }
         app.launchEnvironment["JARVIS_TAB"] = tab
         if control { app.launchEnvironment["JARVIS_CONTROL"] = "1" }
         app.launch()
@@ -23,7 +22,7 @@ final class ScreenshotTests: XCTestCase {
     }
 
     func test01_Tabs() {
-        for (i, tab) in [("Inbox", "inbox"), ("Talk", "talk"), ("Activity", "activity"), ("Plan", "plan")].enumerated() {
+        for (i, tab) in [("Inbox", "inbox"), ("Talk", "talk"), ("Servers", "servers"), ("Agents", "agents"), ("Plan", "plan")].enumerated() {
             let app = launch(tab: tab.1)
             XCTAssertTrue(app.navigationBars[tab.0].waitForExistence(timeout: 10), tab.0)
             sleep(2)
@@ -32,21 +31,27 @@ final class ScreenshotTests: XCTestCase {
         }
     }
 
-    func test07_AlarmsAndModes() {
-        let app = launch(tab: "plan")
-        let alarms = app.buttons["plan.alarms"]
-        XCTAssertTrue(alarms.waitForExistence(timeout: 10))
-        alarms.tap()
-        XCTAssertTrue(app.navigationBars["Alarms"].waitForExistence(timeout: 5))
-        app.buttons["alarms.add"].tap()
-        sleep(2)
-        shot(app, "14-alarm-editor")
+    func test07_Servers() {
+        let app = launch(tab: "servers")
+        XCTAssertTrue(app.buttons["servers.computer"].waitForExistence(timeout: 10))
+        app.swipeUp()
+        sleep(1)
+        shot(app, "14-servers-more")
+        let row = app.buttons["servers.app"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertTrue(app.navigationBars["shop"].waitForExistence(timeout: 5))
+        app.buttons.containing(NSPredicate(format: "label CONTAINS 'shop-web-1'")).firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["shop-web-1"].waitForExistence(timeout: 5))
+        sleep(1)
+        shot(app, "14b-server-log")
     }
 
     func test08_Team() {
-        let app = launch(tab: "activity")
-        let team = app.buttons["activity.team"]
-        XCTAssertTrue(team.waitForExistence(timeout: 10))
+        let app = launch(tab: "agents")
+        let team = app.buttons["agents.team"]
+        XCTAssertTrue(app.navigationBars["Agents"].waitForExistence(timeout: 10))
+        for _ in 0..<6 where !(team.exists && team.isHittable) { app.swipeUp() }
         team.tap()
         XCTAssertTrue(app.navigationBars["Team"].waitForExistence(timeout: 5))
         sleep(2)
@@ -89,8 +94,8 @@ final class ScreenshotTests: XCTestCase {
     }
 
     func test04_NewTaskAndTyping() {
-        let app = launch(tab: "activity")
-        let plus = app.buttons["activity.new"]
+        let app = launch(tab: "agents")
+        let plus = app.buttons["agents.new"]
         XCTAssertTrue(plus.waitForExistence(timeout: 10))
         plus.tap()
         let field = app.textViews["task.input"].exists ? app.textViews["task.input"] : app.textFields["task.input"]
@@ -102,20 +107,13 @@ final class ScreenshotTests: XCTestCase {
 
     func test05_TalkSend() {
         let app = launch(tab: "talk")
-        let input = app.textViews["talk.input"].exists ? app.textViews["talk.input"] : app.textFields["talk.input"]
+        let input = app.textViews["composer.input"].exists ? app.textViews["composer.input"] : app.textFields["composer.input"]
         XCTAssertTrue(input.waitForExistence(timeout: 10))
         input.tap()
         input.typeText("hey")
-        app.buttons["talk.send"].tap()
+        app.buttons["composer.send"].tap()
         XCTAssertTrue(app.staticTexts["Hey. Quiet afternoon so far."].waitForExistence(timeout: 8))
         shot(app, "12-talk-sent")
-    }
-
-    func test06_Dark() {
-        let app = launch(dark: true)
-        XCTAssertTrue(app.navigationBars["Inbox"].waitForExistence(timeout: 10))
-        sleep(2)
-        shot(app, "13-inbox-dark")
     }
 
     func test08_AppConnectors() {

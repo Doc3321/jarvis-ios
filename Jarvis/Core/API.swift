@@ -93,10 +93,35 @@ final class API: Sendable {
 
     @discardableResult
     func send(_ req: URLRequest) async throws -> Data {
+        let started = Date()
         let (data, res) = try await session.data(for: req)
+        return try check(data, res, started: started)
+    }
+
+    /// Sends a file from disk (never loaded into memory), reporting progress 0…1.
+    func upload(_ req: URLRequest, file: URL, progress: @escaping @Sendable (Double) -> Void) async throws -> Data {
+        let started = Date()
+        let (data, res) = try await session.upload(for: req, fromFile: file, delegate: UploadProgress(report: progress))
+        return try check(data, res, started: started)
+    }
+
+    /// Downloads to a file (photos, videos and recordings in the conversation).
+    func download(_ path: String, to target: URL) async throws {
+        let started = Date()
+        let (tmp, res) = try await session.download(for: request("GET", path))
+        _ = try check(Data(), res, started: started)
+        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? FileManager.default.removeItem(at: target)
+        try FileManager.default.moveItem(at: tmp, to: target)
+    }
+
+    /// Requests that left before the latest sign-in may still come back 401: they must not sign the owner out again.
+    func signedInNow() { Config.shared.set(Date().timeIntervalSince1970, forKey: "signedInAt") }
+
+    private func check(_ data: Data, _ res: URLResponse, started: Date) throws -> Data {
         let status = (res as? HTTPURLResponse)?.statusCode ?? 0
         if status == 401 {
-            NotificationCenter.default.post(name: .jarvisSignedOut, object: nil)
+            if started.timeIntervalSince1970 > Config.shared.double(forKey: "signedInAt") { NotificationCenter.default.post(name: .jarvisSignedOut, object: nil) }
             throw APIError(status: 401, code: "unauthorized", message: "Sign-in required")
         }
         guard (200..<300).contains(status) else {
@@ -148,6 +173,14 @@ final class API: Sendable {
 
     func signOutLocally() {
         for c in Config.cookies.cookies(for: Config.baseURL) ?? [] { Config.cookies.deleteCookie(c) }
+    }
+}
+
+final class UploadProgress: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let report: @Sendable (Double) -> Void
+    init(report: @escaping @Sendable (Double) -> Void) { self.report = report }
+    func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64, totalBytesExpectedToSend: Int64) {
+        if totalBytesExpectedToSend > 0 { report(Double(totalBytesSent) / Double(totalBytesExpectedToSend)) }
     }
 }
 

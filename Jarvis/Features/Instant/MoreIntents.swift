@@ -1,32 +1,8 @@
 import AppIntents
 import Foundation
 
-/// Building blocks for Shortcuts automations: tap an NFC tag on your desk → "Start focus"; arrive at the gym →
-/// "Tell Jarvis"; Work Focus turns on → Jarvis knows (Focus filter). All run without opening the app.
-
-struct StartFocusIntent: AppIntent {
-    static let title: LocalizedStringResource = "Start Jarvis focus"
-    static let description = IntentDescription("Lock your distracting apps for a while (Minimal phone).")
-    @Parameter(title: "Minutes", default: 60) var minutes: Int
-
-    @MainActor
-    func perform() async throws -> some IntentResult & ProvidesDialog {
-        let m = MinimalMode.shared
-        guard m.pickedCount > 0 else { return .result(dialog: "Pick the apps to lock first: Jarvis → Control → Minimal phone.") }
-        m.lock(until: Date().addingTimeInterval(Double(max(5, min(minutes, 600))) * 60), reason: "Focus")
-        await PhoneContext.send("focus", "Started a \(minutes)-minute focus block (distracting apps locked)", validHours: max(1, minutes / 60 + 1))
-        return .result(dialog: IntentDialog(stringLiteral: "Focus on for \(minutes) minutes."))
-    }
-}
-
-struct EndFocusIntent: AppIntent {
-    static let title: LocalizedStringResource = "End Jarvis focus"
-    @MainActor
-    func perform() async throws -> some IntentResult & ProvidesDialog {
-        MinimalMode.shared.unlock()
-        return .result(dialog: "Apps unlocked.")
-    }
-}
+/// Building blocks for Shortcuts automations: arrive at the gym →
+/// "Let Jarvis know"; Work Focus turns on → Jarvis knows (Focus filter). All run without opening the app.
 
 struct TellJarvisContextIntent: AppIntent {
     static let title: LocalizedStringResource = "Let Jarvis know"

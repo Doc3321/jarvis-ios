@@ -56,7 +56,7 @@ struct TodayStrip: View {
     let today: DailyToday?
 
     var body: some View {
-        Card(tint: Theme.accent) {
+        Card {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(today.map { $0.pendingCount == 0 ? "Nothing needs you" : "\($0.pendingCount) need\($0.pendingCount == 1 ? "s" : "") you today" } ?? "Today")
@@ -70,8 +70,7 @@ struct TodayStrip: View {
                 Button { AppRouter.shared.open(.voice) } label: {
                     Image(systemName: "waveform").font(.title2.weight(.semibold)).frame(width: 52, height: 52)
                 }
-                .buttonStyle(.glassProminent)
-                .buttonBorderShape(.circle)
+                .buttonStyle(.round)
                 .accessibilityLabel("Talk to Jarvis")
                 .accessibilityIdentifier("today.talk")
             }
@@ -87,7 +86,7 @@ struct AlertCard: View {
 
     var body: some View {
         NavigationLink(value: Route.alert(item.id)) {
-            Card(tint: item.resolved ? Theme.ok : item.severity == "High" || item.severity == "Critical" ? Theme.urgent : Theme.waiting) {
+            Card {
                 HStack {
                     Label(item.resolved ? "Resolved" : "Build alert", systemImage: item.resolved ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .font(.caption.weight(.semibold)).foregroundStyle(item.resolved ? Theme.ok : Theme.urgent)

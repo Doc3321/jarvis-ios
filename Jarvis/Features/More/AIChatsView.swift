@@ -54,8 +54,8 @@ struct AIChatsView: View {
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(12)
-                            .foregroundStyle(agent == a.key ? .white : .primary)
-                            .background(agent == a.key ? AnyShapeStyle(Theme.accent.gradient) : AnyShapeStyle(.background.tertiary), in: .rect(cornerRadius: 16, style: .continuous))
+                            .foregroundStyle(Theme.text)
+                            .background(agent == a.key ? Color(hex: 0x3A3A3C) : Color(hex: 0x1D1D1F), in: .rect(cornerRadius: 16, style: .continuous))
                         }
                         .buttonStyle(.plain)
                     }
@@ -117,7 +117,7 @@ struct AIThreadView: View {
                         EmptyState(symbol: agent == "claude" ? "sparkle" : "circle.hexagongrid", title: agent == "claude" ? "Claude" : "ChatGPT",
                                    detail: "Your own account, running on your server.")
                     }
-                    ForEach(messages) { m in ChatBubble(text: m.text, mine: m.role == "owner", time: m.createdAt, failed: m.role == "error") }
+                    ForEach(messages) { m in MessageBubble(text: m.text, mine: m.role == "owner", time: m.createdAt, failed: m.role == "error") }
                     if waiting {
                         HStack { TypingDots(); Spacer() }
                     }
@@ -130,19 +130,8 @@ struct AIThreadView: View {
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: messages.count) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
         }
-        .safeAreaInset(edge: .bottom) {
-            GlassEffectContainer(spacing: 10) {
-                HStack(alignment: .bottom, spacing: 10) {
-                    TextField("Message \(agent == "claude" ? "Claude" : "ChatGPT")…", text: $text, axis: .vertical)
-                        .lineLimit(1...6)
-                        .padding(.horizontal, 16).padding(.vertical, 12)
-                        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22, style: .continuous))
-                    Button(action: send) { Image(systemName: "arrow.up").font(.title3.weight(.bold)).frame(width: 46, height: 46) }
-                        .buttonStyle(.glassProminent).buttonBorderShape(.circle)
-                        .disabled(text.trimmed.isEmpty || waiting)
-                }
-            }
-            .padding(.horizontal, 12).padding(.bottom, 6)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            TextBar(placeholder: "Message \(agent == "claude" ? "Claude" : "ChatGPT")", text: $text, disabled: waiting, send: send)
         }
         .navigationTitle(title.isEmpty ? (agent == "claude" ? "Claude" : "ChatGPT") : title)
         .navigationBarTitleDisplayMode(.inline)
@@ -174,6 +163,8 @@ struct AIThreadView: View {
                 if title.isEmpty { title = String(t.prefix(40)) }
             } catch {
                 self.error = error.localizedDescription
+                messages.removeAll { $0.id.hasPrefix("local-") }
+                if text.isEmpty { text = t }
             }
             waiting = false
         }

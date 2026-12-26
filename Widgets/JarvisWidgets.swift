@@ -8,7 +8,6 @@ struct JarvisWidgetBundle: WidgetBundle {
     var body: some Widget {
         InboxWidget()
         TalkControl()
-        DockControl()
         AgentLiveActivity()
     }
 }
@@ -24,18 +23,6 @@ struct TalkControl: ControlWidget {
         }
         .displayName("Talk to Jarvis")
         .description("Open Jarvis listening.")
-    }
-}
-
-struct DockControl: ControlWidget {
-    var body: some ControlWidgetConfiguration {
-        StaticControlConfiguration(kind: "jarvis.dock") {
-            ControlWidgetButton(action: DockModeIntent()) {
-                Label("Jarvis dock", systemImage: "hands.clap")
-            }
-        }
-        .displayName("Jarvis dock mode")
-        .description("Clock screen; clap twice to talk.")
     }
 }
 
@@ -87,7 +74,7 @@ struct InboxWidgetView: View {
                 AccessoryWidgetBackground()
                 VStack(spacing: 0) {
                     Image(systemName: "sparkles").font(.caption)
-                    Text(entry.count.map(String.init) ?? "–").font(.title3.weight(.bold))
+                    Text(entry.count.map(String.init) ?? "–").font(.title3.weight(.semibold))
                 }
             }
         case .accessoryInline:
@@ -100,7 +87,7 @@ struct InboxWidgetView: View {
         default:
             VStack(alignment: .leading, spacing: 6) {
                 Label("Jarvis", systemImage: "sparkles").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                Text(entry.count.map(String.init) ?? "–").font(.system(size: 44, weight: .bold, design: .rounded))
+                Text(entry.count.map(String.init) ?? "–").font(.system(size: 44, weight: .semibold, design: .rounded))
                 Text(entry.count == 0 ? "Nothing needs you" : (entry.top ?? "need you")).font(.caption).lineLimit(3)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -114,7 +101,7 @@ struct AgentLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: AgentActivityAttributes.self) { ctx in
             HStack(spacing: 12) {
-                Image(systemName: ctx.state.symbol).font(.title2).foregroundStyle(.blue)
+                Image(systemName: ctx.state.symbol).font(.title2).foregroundStyle(.white)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(ctx.attributes.title).font(.headline).lineLimit(1)
                     Text(ctx.state.detail.isEmpty ? ctx.state.label : ctx.state.detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
@@ -123,10 +110,10 @@ struct AgentLiveActivity: Widget {
                 Text(ctx.state.label).font(.caption.weight(.semibold))
             }
             .padding()
-            .activityBackgroundTint(.black.opacity(0.4))
+            .activityBackgroundTint(.black)
         } dynamicIsland: { ctx in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { Image(systemName: ctx.state.symbol).font(.title2).foregroundStyle(.blue) }
+                DynamicIslandExpandedRegion(.leading) { Image(systemName: ctx.state.symbol).font(.title2).foregroundStyle(.white) }
                 DynamicIslandExpandedRegion(.trailing) { Text(ctx.state.label).font(.caption.weight(.semibold)) }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading) {
@@ -135,11 +122,11 @@ struct AgentLiveActivity: Widget {
                     }
                 }
             } compactLeading: {
-                Image(systemName: ctx.state.symbol).foregroundStyle(.blue)
+                Image(systemName: ctx.state.symbol).foregroundStyle(.white)
             } compactTrailing: {
                 Text(ctx.state.label).font(.caption2).lineLimit(1).frame(maxWidth: 70)
             } minimal: {
-                Image(systemName: ctx.state.symbol).foregroundStyle(.blue)
+                Image(systemName: ctx.state.symbol).foregroundStyle(.white)
             }
         }
     }

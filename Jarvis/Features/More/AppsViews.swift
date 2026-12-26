@@ -108,7 +108,7 @@ private struct AppLine: View {
         HStack(spacing: 12) {
             Image(systemName: app.symbol).font(.title3).foregroundStyle(Theme.accent).frame(width: 30)
             VStack(alignment: .leading, spacing: 2) {
-                Text(app.name).font(.body.weight(.medium)).foregroundStyle(.primary)
+                Text(app.name).font(.body.weight(.semibold)).foregroundStyle(.primary)
                 if app.needsReauth { Text(app.accounts.first { $0.status == "NeedsReauth" }?.healthText ?? "Needs reconnecting").font(.caption).foregroundStyle(Theme.urgent) }
                 else if app.connected { Text(app.accounts.map(\.label).joined(separator: " · ").ifEmpty(app.account?.label ?? "Connected")).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             }
@@ -176,7 +176,7 @@ struct AppDetailView: View {
                     ForEach(app.accounts.isEmpty ? [app.account].compactMap { $0 } : app.accounts, id: \.self) { acc in
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
-                                Text(acc.label).font(.body.weight(.medium))
+                                Text(acc.label).font(.body.weight(.semibold))
                                 Spacer()
                                 StatusPill(text: acc.status == "NeedsReauth" ? (acc.health == "expired" ? "Expired" : acc.health == "revoked" ? "Revoked" : "Reconnect") : "Connected", color: acc.status == "NeedsReauth" ? Theme.urgent : Theme.ok)
                             }
@@ -185,18 +185,18 @@ struct AppDetailView: View {
                             if let u = acc.lastUsedAt { Text("Last used \(u.ago)").font(.caption2).foregroundStyle(.tertiary) }
                             HStack {
                                 if acc.status == "NeedsReauth" && app.kind == "oauth" {
-                                    Button("Reconnect") { Task { await AppConnect.start(app, auth: auth); await apps.load() } }.buttonStyle(.glassProminent)
+                                    Button("Reconnect") { Task { await AppConnect.start(app, auth: auth); await apps.load() } }.buttonStyle(.pill)
                                 }
                                 if acc.status == "NeedsReauth" && app.kind == "token" {
-                                    Button("Paste new token") { tokenFor = app }.buttonStyle(.glassProminent)
+                                    Button("Paste new token") { tokenFor = app }.buttonStyle(.pill)
                                 }
                                 if app.kind == "token" {
                                     Button("Check now") {
                                         Task { await Toaster.shared.run("Checked") { try await API.shared.post("/api/apps/\(key)/check") }; await apps.load() }
-                                    }.buttonStyle(.glass)
+                                    }.buttonStyle(.quiet)
                                 }
                                 if app.kind != "server" {
-                                    Button("Disconnect", role: .destructive) { confirmDisconnect = acc }.buttonStyle(.glass)
+                                    Button("Disconnect", role: .destructive) { confirmDisconnect = acc }.buttonStyle(.quiet)
                                 }
                             }
                         }

@@ -42,8 +42,8 @@ targets:
         NSMicrophoneUsageDescription: Jarvis listens while you talk to him and during calls.
         NSSpeechRecognitionUsageDescription: Jarvis turns what you say into text so he can answer.
         NSFaceIDUsageDescription: Face ID confirms high-risk approvals.
-        NSCameraUsageDescription: Jarvis counts your alarm push-ups and scans barcodes, on the phone only.
-        NSAlarmKitUsageDescription: Jarvis sets your wake-up alarms.
+        NSCameraUsageDescription: Jarvis takes the photos and videos you send him, and scans documents you ask about.
+        NSAlarmKitUsageDescription: Jarvis removes the wake-up alarms an older version set.
         NSHealthShareUsageDescription: Jarvis reads a daily summary of your sleep, steps and workouts to plan your day.
         NSHealthUpdateUsageDescription: Jarvis does not write to Health; it only reads a daily summary of your sleep, steps and workouts.
         NSLocationWhenInUseUsageDescription: Jarvis saves your places (home, gym) so he knows when you arrive.

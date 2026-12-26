@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 /// Demo mode (`-demo` launch argument, used by the screenshot UI tests): every API call is answered locally with
 /// realistic sample data, so CI can render every screen without a server or an account.
@@ -9,6 +10,13 @@ final class DemoURLProtocol: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         let path = request.url?.path ?? "/"
         let method = request.httpMethod ?? "GET"
+        if method == "GET", path.hasPrefix("/api/media/"), path.hasSuffix("/file") {
+            let res = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "image/jpeg"])!
+            client?.urlProtocol(self, didReceive: res, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: DemoData.photo)
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
         let body = DemoData.response(method: method, path: path, query: request.url?.query)
         let res = HTTPURLResponse(url: request.url!, statusCode: body == nil ? 404 : 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
         client?.urlProtocol(self, didReceive: res, cacheStoragePolicy: .notAllowed)
@@ -28,6 +36,7 @@ enum DemoData {
     static func response(method: String, path: String, query: String?) -> String? {
         if method != "GET" {
             if path == "/api/messages" { return chatReply }
+            if path == "/api/media" { return #"{"id":"md2","status":"Stored","kind":"image","fileName":"photo.jpg","sizeBytes":120000,"created":true}"# }
             if path == "/api/team/demo" || path == "/api/team/runs" { return #"{"id":"tr1","status":"Queued","created":true}"# }
             return "{}"
         }
@@ -40,6 +49,9 @@ enum DemoData {
         case "/api/group": return #"{"room":"group","available":true,"members":[{"key":"jarvis","name":"Jarvis"},{"key":"cmo","name":"CMO"}],"messages":[],"todayDone":false}"#
         case "/api/agent-tasks": return agentTasks
         case "/api/computer/tasks": return computerTasks
+        case "/api/computer": return #"{"configured":true,"enabled":true,"switchedOff":false,"control":{"state":"Idle"},"desktop":{"state":"ready"}}"#
+        case "/api/ops": return ops
+        case "/api/ops/logs": return #"{"container":"shop-web-1","log":"10:02:11 server started on :3000\n10:02:14 GET / 200 31ms\n10:03:40 GET /prices 200 18ms"}"#
         case "/api/actions": return actions
         case "/api/asks": return "[]"
         case "/api/activity": return activity
@@ -94,9 +106,30 @@ enum DemoData {
 
     static var messages: String { """
     [{"id":"m1","clientMessageId":"c1","role":"owner","text":"what's on my plate today?","channel":"app","createdAt":"\(iso(12))"},
+     {"id":"m0","clientMessageId":"c0","role":"owner","text":"which one of these should I get?","channel":"app","linksJson":"[{\\"label\\":\\"photo.jpg\\",\\"ref\\":\\"media:md1\\"}]","createdAt":"\(iso(11))"},
      {"id":"m2","clientMessageId":"c1:reply","role":"jarvis","text":"Two things that matter: Sam's contract by 17:00, and practice at 19:00. I booked dinner for Thursday like you asked.","channel":"app","createdAt":"\(iso(12))"},
      {"id":"m3","clientMessageId":"c2","role":"owner","text":"nice. remind me to stretch before the game","channel":"voice","createdAt":"\(iso(4))"},
      {"id":"m4","clientMessageId":"c2:reply","role":"jarvis","text":"Done — 18:30. And skip the extra gym session today; you'll want your legs.","channel":"voice","createdAt":"\(iso(4))"}]
+    """ }
+
+    /// A plain drawn picture for messages with a photo.
+    static var photo: Data {
+        UIGraphicsImageRenderer(size: CGSize(width: 600, height: 600)).jpegData(withCompressionQuality: 0.8) { c in
+            UIColor(white: 0.16, alpha: 1).setFill(); c.fill(CGRect(x: 0, y: 0, width: 600, height: 600))
+            UIColor(white: 0.85, alpha: 1).setFill()
+            UIBezierPath(roundedRect: CGRect(x: 90, y: 220, width: 180, height: 260), cornerRadius: 28).fill()
+            UIColor(white: 0.5, alpha: 1).setFill()
+            UIBezierPath(roundedRect: CGRect(x: 330, y: 140, width: 180, height: 340), cornerRadius: 28).fill()
+        }
+    }
+
+    static var ops: String { """
+    {"configured":true,"checkedAt":"\(iso(2))","error":null,"autoRestart":true,"resolved":[],
+     "incidents":[{"id":"i1","key":"k","kind":"container","subject":"shop-worker-1","status":"Open","severity":"Critical","title":"shop-worker-1 stopped","detail":"Exited with code 1","cause":"it ran out of memory","nextStep":"restart it and watch the logs","container":"shop-worker-1","restartable":true,"openedAt":"\(iso(14))","restartActionId":null}],
+     "summary":{"host":{"load":[0.8,0.6,0.5],"memory":{"totalBytes":25000000000,"availableBytes":11000000000},"disks":[{"mount":"/","totalBytes":400000000000,"freeBytes":92000000000,"usedPct":77}]},
+      "containers":[{"name":"shop-web-1","project":"shop","state":"running","health":"healthy","restartCount":0,"restartPolicy":"unless-stopped"},{"name":"shop-worker-1","project":"shop","state":"exited","health":null,"restartCount":3,"restartPolicy":"unless-stopped"},{"name":"notes-api-1","project":"notes","state":"running","health":"healthy","restartCount":0,"restartPolicy":"unless-stopped"},{"name":"notes-db-1","project":"notes","state":"running","health":"healthy","restartCount":0,"restartPolicy":"unless-stopped"}],
+      "backups":{"readable":true,"latest":[{"slug":"shop","at":"\(iso(500))","ok":true,"detail":""},{"slug":"notes","at":"\(iso(500))","ok":true,"detail":""}]},
+      "sites":[{"host":"shop.example.com","status":200,"error":null,"certNotAfter":"\(iso(-80000))","up":true},{"host":"notes.example.com","status":200,"error":null,"certNotAfter":"\(iso(-15000))","up":true}]}}
     """ }
 
     static var chatReply: String { """

@@ -4,11 +4,13 @@ import SwiftUI
 struct JarvisApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
+    init() { Theme.applySystemBars() }
+
     var body: some Scene {
         WindowGroup {
             RootView()
                 .tint(Theme.accent)
-                .preferredColorScheme(ProcessInfo.processInfo.environment["JARVIS_DARK"] == "1" ? .dark : nil)
+                .preferredColorScheme(.dark)
         }
     }
 }
@@ -26,10 +28,8 @@ struct RootView: View {
     @State private var showControl = Config.demo && ProcessInfo.processInfo.environment["JARVIS_CONTROL"] == "1"
     @State private var inbox = InboxModel()
     @State private var call: CallTarget?
-    @State private var alarms = AlarmStore.shared
     @State private var router = AppRouter.shared
     @State private var quickVoice = VoiceSession()
-    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
@@ -39,27 +39,24 @@ struct RootView: View {
                 LoginView { withAnimation { signedIn = true }; Task { await Notifications.requestAndRegister() } }
             }
         }
+        .background(Theme.ground.ignoresSafeArea())
         .overlay { ToastOverlay() }
-        // Every return to the app: an alarm that rang and isn't done reopens its mission; backups are re-booked.
-        .onChange(of: scenePhase) { if scenePhase == .active && !Config.demo { Task { await alarms.refresh() } } }
+        .task { if !Config.demo { LegacyCleanup.run() } }
+        // The session ran out while the app was in use: sign in over the top, so nothing typed underneath is lost.
         .onReceive(NotificationCenter.default.publisher(for: .jarvisSignedOut)) { _ in
-            if !Config.demo { withAnimation { signedIn = false } }
+            if signedIn && !Config.demo { SignInAgain.show() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .jarvisOpenCall)) { n in
             if let id = n.userInfo?["id"] as? String { call = CallTarget(id: id) }
         }
-        .fullScreenCover(isPresented: Binding(get: { signedIn && alarms.pending != nil && alarms.alarm(alarms.pending!.alarmId) != nil }, set: { _ in })) {
-            if let p = alarms.pending, let a = alarms.alarm(p.alarmId) {
-                WakeMissionView(alarm: a) { alarms.pending = nil }
-            }
-        }
-        .fullScreenCover(isPresented: Binding(get: { signedIn && router.destination == .dock }, set: { if !$0 { router.destination = nil } })) {
-            DockModeView()
+        .onChange(of: router.destination, initial: true) {
+            // Approvals and questions live in the Inbox: a tapped notification goes there.
+            if router.destination == .inbox { showControl = false; tab = "inbox"; router.destination = nil }
         }
         .sheet(isPresented: Binding(get: { signedIn && router.destination == .voice }, set: { if !$0 { router.destination = nil; quickVoice.cancel() } })) {
             VoiceSheet(voice: quickVoice)
                 .presentationDetents([.medium, .large])
-                .presentationBackground(.clear)
+                .presentationBackground(Theme.surface)
                 .task { await quickVoice.startConversation() }
         }
         // A tapped alert notification (cold launch or running): the exact item, fetched after sign-in.
@@ -73,6 +70,9 @@ struct RootView: View {
         }
         .sheet(isPresented: Binding(get: { signedIn && router.destination == .browser }, set: { if !$0 { router.destination = nil } })) {
             NavigationStack { BrowserView().toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { router.destination = nil } } } }
+        }
+        .sheet(isPresented: Binding(get: { signedIn && router.destination == .computer }, set: { if !$0 { router.destination = nil } })) {
+            NavigationStack { ComputerView().toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { router.destination = nil } } } }
         }
         .fullScreenCover(item: $call) { c in
             NavigationStack {
@@ -93,8 +93,12 @@ struct RootView: View {
                 TalkView(showControl: $showControl)
             }
 
-            Tab("Activity", systemImage: "waveform.path.ecg", value: "activity") {
-                ActivityView(showControl: $showControl)
+            Tab("Servers", systemImage: "server.rack", value: "servers") {
+                ServersView(showControl: $showControl)
+            }
+
+            Tab("Agents", systemImage: "person.2", value: "agents") {
+                AgentsView(showControl: $showControl)
             }
 
             Tab("Plan", systemImage: "calendar", value: "plan") {
@@ -107,7 +111,7 @@ struct RootView: View {
             ControlView { API.shared.signOutLocally(); withAnimation { signedIn = false } }
         }
         .task {
-            if !Config.demo { Places.shared.startMonitoring(); await HealthSync.shared.syncIfDue(); await AlarmStore.shared.refresh() }
+            if !Config.demo { Places.shared.startMonitoring(); await HealthSync.shared.syncIfDue() }
         }
         .task {
             // Keeps the tab badge current even when Inbox isn't the visible tab.
@@ -116,5 +120,32 @@ struct RootView: View {
                 try? await Task.sleep(for: .seconds(20))
             }
         }
+    }
+}
+
+/// Sign-in in its own window above everything (sheets included). The screens below stay alive with their drafts.
+@MainActor
+enum SignInAgain {
+    private static var window: UIWindow?
+
+    static func show() {
+        guard window == nil, let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first(where: { $0.activationState == .foregroundActive }) else { return }
+        let w = UIWindow(windowScene: scene)
+        w.windowLevel = .normal + 1
+        w.overrideUserInterfaceStyle = .dark
+        w.rootViewController = UIHostingController(rootView: LoginView(expired: true) {
+            hide()
+            Refresh.shared.bump()
+            Task { await Notifications.requestAndRegister() }
+        }.tint(Theme.accent).preferredColorScheme(.dark))
+        window = w
+        w.makeKeyAndVisible()
+    }
+
+    private static func hide() {
+        let scene = window?.windowScene
+        window?.isHidden = true
+        window = nil
+        scene?.windows.first?.makeKey()
     }
 }

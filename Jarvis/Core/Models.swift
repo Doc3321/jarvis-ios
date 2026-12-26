@@ -166,6 +166,7 @@ struct Message: Codable, Sendable, Identifiable, Hashable {
     let text: String
     let channel: String
     let createdAt: Date
+    var linksJson: String? = nil          // [{"label":"photo.jpg","ref":"media:<id>"}, …]
     var isOwner: Bool { role == "owner" }
 }
 

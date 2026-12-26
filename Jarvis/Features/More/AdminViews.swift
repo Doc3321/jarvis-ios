@@ -54,14 +54,14 @@ struct ActionHistoryView: View {
                     Text(a.updatedAt.ago).font(.caption2).foregroundStyle(.tertiary)
                     if a.status == "AwaitingAuthorization" {
                         HStack {
-                            Button("Approve") { Task { await Toaster.shared.run("Approved") { try await Approvals.approve(a.id) }; await res.load() } }.buttonStyle(.glassProminent).tint(Theme.ok)
-                            Button("Deny") { Task { await Toaster.shared.run("Denied") { try await Approvals.deny(a.id, reason: "denied in the iPhone app") }; await res.load() } }.buttonStyle(.glass)
+                            Button("Approve") { Task { await Toaster.shared.run("Approved") { try await Approvals.approve(a.id) }; await res.load() } }.buttonStyle(.pill)
+                            Button("Deny") { Task { await Toaster.shared.run("Denied") { try await Approvals.deny(a.id, reason: "denied in the iPhone app") }; await res.load() } }.buttonStyle(.quiet)
                         }
                     }
                     if a.status == "Uncertain" {
                         HStack {
-                            Button("It went out") { Task { await Toaster.shared.run("Marked as sent") { try await API.shared.post("/api/actions/\(a.id)/reconcile", ["happened": true]) }; await res.load() } }.buttonStyle(.glassProminent)
-                            Button("It didn't") { Task { await Toaster.shared.run("Marked as not sent") { try await API.shared.post("/api/actions/\(a.id)/reconcile", ["happened": false]) }; await res.load() } }.buttonStyle(.glass)
+                            Button("It went out") { Task { await Toaster.shared.run("Marked as sent") { try await API.shared.post("/api/actions/\(a.id)/reconcile", ["happened": true]) }; await res.load() } }.buttonStyle(.pill)
+                            Button("It didn't") { Task { await Toaster.shared.run("Marked as not sent") { try await API.shared.post("/api/actions/\(a.id)/reconcile", ["happened": false]) }; await res.load() } }.buttonStyle(.quiet)
                         }
                     }
                 }
@@ -99,7 +99,10 @@ struct KnowledgeView: View {
                 TextField("Paste notes, a document or a profile…", text: $text, axis: .vertical).lineLimit(4...14)
                 Button("Import into memory") {
                     let b = ImportBody(name: name.trimmed, text: text, sourceType: "markdown")
-                    Task { await Toaster.shared.run("Importing") { try await API.shared.post("/api/knowledge/imports", b) }; name = ""; text = ""; await res.load() }
+                    Task {
+                        if await Toaster.shared.run("Importing", { try await API.shared.post("/api/knowledge/imports", b) }) { name = ""; text = "" }
+                        await res.load()
+                    }
                 }
                 .disabled(name.trimmed.isEmpty || text.trimmed.count < 20)
             } header: { Text("Teach Jarvis") } footer: { Text("Jarvis splits it into facts, keeps the source, and marks private parts so they never leave your server.") }

@@ -91,7 +91,6 @@ struct AgentThreadView: View {
     @State private var tasks = Resource<[AgentTask]>("/api/agent-tasks")
     @State private var text = ""
     @State private var sending = false
-    @FocusState private var focused: Bool
 
     private var thread: AgentThread? {
         AgentThread.build(tasks.value ?? []).first { $0.root == threadId || $0.items.contains { $0.id == threadId } }
@@ -116,7 +115,7 @@ struct AgentThreadView: View {
             .defaultScrollAnchor(.bottom)
             .onChange(of: thread?.items.count) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
         }
-        .safeAreaInset(edge: .bottom) { if let th = thread { replyBar(th) } }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if let th = thread { replyBar(th) } }
         .navigationTitle(thread?.title ?? "Agent")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -133,22 +132,7 @@ struct AgentThreadView: View {
     }
 
     private func replyBar(_ th: AgentThread) -> some View {
-        GlassEffectContainer(spacing: 10) {
-            HStack(alignment: .bottom, spacing: 10) {
-                TextField(th.last.isOpen ? "Message the agent while it works…" : "Reply to continue…", text: $text, axis: .vertical)
-                    .lineLimit(1...6)
-                    .focused($focused)
-                    .padding(.horizontal, 16).padding(.vertical, 12)
-                    .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22, style: .continuous))
-                Button { send(to: th.last) } label: {
-                    Image(systemName: "arrow.up").font(.title3.weight(.bold)).frame(width: 46, height: 46)
-                }
-                .buttonStyle(.glassProminent)
-                .buttonBorderShape(.circle)
-                .disabled(text.trimmed.isEmpty || sending)
-            }
-        }
-        .padding(.horizontal, 12).padding(.bottom, 6)
+        TextBar(placeholder: th.last.isOpen ? "Message the agent while it works" : "Reply to continue", text: $text, disabled: sending) { send(to: th.last) }
     }
 
     private func send(to last: AgentTask) {
@@ -184,75 +168,45 @@ private struct TaskTurn: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            ChatBubble(text: task.instruction ?? task.title, mine: true, time: task.createdAt)
+            MessageBubble(text: task.instruction ?? task.title, mine: true, time: task.createdAt)
             ForEach(Array(notes.enumerated()), id: \.offset) { _, n in
-                ChatBubble(text: n.1, mine: true, time: API.parseDate(n.0))
+                MessageBubble(text: n.1, mine: true, time: API.parseDate(n.0))
             }
             if task.status == "WaitingOwner", let h = task.help {
-                Card(tint: Theme.waiting) {
+                Card {
                     Label("Needs you", systemImage: "hand.raised.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.waiting)
                     Text(h).font(.subheadline.weight(.semibold))
                     HStack(spacing: 10) {
                         NavigationLink { BrowserView() } label: { Label("Browser", systemImage: "safari").frame(maxWidth: .infinity) }
-                            .buttonStyle(.glassProminent)
+                            .buttonStyle(.pill)
                         Button { Task { await Toaster.shared.run("Thanks: it continues") { try await API.shared.post("/api/agent-tasks/\(task.id)/help-done") } } } label: {
                             Text("Done, continue").lineLimit(1).frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.glass)
+                        .buttonStyle(.quiet)
                     }
                 }
             }
             if task.status == "WaitingApproval", let a = task.approval {
-                Card(tint: a.riskLevel.isHigh ? Theme.urgent : Theme.waiting) {
+                Card {
                     Label(a.riskLevel.isHigh ? "Needs your OK · Face ID" : "Needs your OK", systemImage: a.riskLevel.isHigh ? "faceid" : "hand.raised.fill")
                         .font(.caption.weight(.semibold)).foregroundStyle(a.riskLevel.isHigh ? Theme.urgent : Theme.waiting)
                     Text(a.summary ?? a.action).font(.subheadline.weight(.semibold))
                     if let d = a.details, !d.isEmpty { Text(d).font(.caption).foregroundStyle(.secondary) }
                     HStack(spacing: 10) {
                         Button { Task { await Toaster.shared.run("Approved") { try await Approvals.approve(a.id) } } } label: { Text("Approve").frame(maxWidth: .infinity) }
-                            .buttonStyle(.glassProminent).tint(Theme.ok)
+                            .buttonStyle(.pill)
                         Button { Task { await Toaster.shared.run("Denied") { try await Approvals.deny(a.id, reason: "denied in the iPhone app") } } } label: { Text("Deny").frame(maxWidth: .infinity) }
-                            .buttonStyle(.glass)
+                            .buttonStyle(.quiet)
                     }
                 }
             }
             if let r = task.result ?? task.error {
-                ChatBubble(text: r, mine: false, time: task.completedAt ?? task.updatedAt, failed: task.status == "Failed")
+                MessageBubble(text: r, mine: false, time: task.completedAt ?? task.updatedAt, failed: task.status == "Failed")
             } else if task.status == "Running" || task.status == "Queued" {
                 LiveProgress(task: task)
             } else if !task.isOpen {
                 Text(task.statusLabel).font(.caption).foregroundStyle(.secondary)
             }
-        }
-    }
-}
-
-struct ChatBubble: View {
-    let text: String
-    let mine: Bool
-    var time: Date? = nil
-    var failed = false
-    @State private var expanded = false
-
-    var body: some View {
-        let long = text.count > 1200
-        HStack {
-            if mine { Spacer(minLength: 40) }
-            VStack(alignment: mine ? .trailing : .leading, spacing: 3) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(long && !expanded ? String(text.prefix(900)) + "…" : text)
-                        .textSelection(.enabled)
-                    if long {
-                        Button(expanded ? "Show less" : "Show more") { withAnimation { expanded.toggle() } }
-                            .font(.footnote.weight(.semibold))
-                    }
-                }
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .foregroundStyle(mine ? .white : (failed ? Theme.urgent : .primary))
-                .background(mine ? AnyShapeStyle(Theme.accent.gradient) : AnyShapeStyle(.background.secondary), in: .rect(cornerRadius: 20, style: .continuous))
-                if let time { Text(time.clock).font(.caption2).foregroundStyle(.tertiary) }
-            }
-            if !mine { Spacer(minLength: 40) }
         }
     }
 }
@@ -292,7 +246,7 @@ private struct LiveProgress: View {
                 }
             }
             .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(.background.secondary, in: .rect(cornerRadius: 20, style: .continuous))
+            .background(Theme.surface, in: .rect(cornerRadius: 20, style: .continuous))
             Spacer(minLength: 40)
         }
         .live(res, every: 3)

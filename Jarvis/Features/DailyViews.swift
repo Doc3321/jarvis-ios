@@ -78,7 +78,9 @@ struct AlertSettingsView: View {
 
     private func save(_ p: AlertPrefsInfo.Prefs) {
         let body = AlertPrefsBody(projects: p.projects, digestFrequency: p.digestFrequency, timeSensitiveCategories: p.timeSensitiveCategories, watchedRepos: p.watchedRepos)
-        Task { await Toaster.shared.run("Saved") { try await API.shared.put("/api/alerts/prefs", body) }; draft = nil; await res.load() }
+        Task {
+            if await Toaster.shared.run("Saved", { try await API.shared.put("/api/alerts/prefs", body) }) { await res.load(); draft = nil }
+        }
     }
 }
 

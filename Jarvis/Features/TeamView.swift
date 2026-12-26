@@ -212,13 +212,9 @@ struct TeamListView: View {
                         .accessibilityIdentifier("team.goal")
                     HStack(spacing: 10) {
                         Button { start(demo: false) } label: { Label("Put the team on it", systemImage: "person.3.fill").frame(maxWidth: .infinity) }
-                            .buttonStyle(.glassProminent)
+                            .buttonStyle(.pill)
                             .disabled(busy || goal.trimmingCharacters(in: .whitespacesAndNewlines).count < 8 || settings.value?.modelAvailable == false)
                             .accessibilityIdentifier("team.start")
-                        Button { start(demo: true) } label: { Label("Demo", systemImage: "sparkles") }
-                            .buttonStyle(.glass)
-                            .disabled(busy)
-                            .accessibilityIdentifier("team.demo")
                     }
                     .controlSize(.large)
                     if let s = settings.value {
@@ -237,7 +233,7 @@ struct TeamListView: View {
                     ForEach(past) { r in NavigationLink { TeamRunView(id: r.id) } label: { TeamRunRow(run: r) }.buttonStyle(.plain).accessibilityIdentifier("team.run") }
                 }
                 if runs.value?.isEmpty == true {
-                    EmptyState(symbol: "person.3", title: "No team runs yet", detail: "Try the demo, or say \"Jarvis, have the team research …\".")
+                    EmptyState(symbol: "person.3", title: "No team runs yet", detail: "Ask a question above. The brief lands here.")
                 }
             }
             .padding(.horizontal, 16).padding(.bottom, 30)
@@ -251,7 +247,7 @@ struct TeamListView: View {
     }
 
     private func settingsLine(_ s: TeamSettingsDto) -> String {
-        if !s.modelAvailable { return "Real runs need an Anthropic API key (Settings → Keys & tokens). The demo uses fixture data and costs nothing." }
+        if !s.modelAvailable { return "Real runs need an Anthropic API key (Settings → Keys & tokens)." }
         let perRun: String = TeamText.usd(s.limits.perRunUsd)
         let month: String = TeamText.usd(s.monthToDateUsd) + " of " + TeamText.usd(s.limits.monthlyUsd)
         return "Budget " + perRun + " per run · " + month + " this month · up to " + String(s.limits.maxParallel) + " at once"
@@ -275,10 +271,10 @@ struct TeamListView: View {
 struct TeamRunRow: View {
     let run: TeamRunSummary
     var body: some View {
-        Card(tint: TeamText.runColor(run.status)) {
+        Card {
             HStack {
                 StatusPill(text: TeamText.runLabel(run.status), color: TeamText.runColor(run.status))
-                if run.isFixture { StatusPill(text: "Demo", color: .purple) }
+                if run.isFixture { StatusPill(text: "Demo", color: Theme.muted) }
                 if run.isActive && run.status != "WaitingOwner" { ProgressView().controlSize(.mini) }
                 Spacer()
                 Text(run.createdAt.ago).font(.caption).foregroundStyle(.tertiary)
@@ -359,10 +355,10 @@ struct TeamRunView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 StatusPill(text: TeamText.runLabel(d.run.status), color: TeamText.runColor(d.run.status))
-                if d.run.isFixture { StatusPill(text: "Demo data", color: .purple) }
+                if d.run.isFixture { StatusPill(text: "Demo data", color: Theme.muted) }
                 Spacer()
             }
-            Text(d.run.title).font(.title2.weight(.bold))
+            Text(d.run.title).font(.title2.weight(.semibold))
         }
     }
 
@@ -444,7 +440,7 @@ struct TeamRunView: View {
     }
 
     private func askCard(_ ask: TeamAsk) -> some View {
-        Card(tint: Theme.waiting) {
+        Card {
             Label(ask.title, systemImage: "hand.raised.fill").font(.headline).foregroundStyle(Theme.waiting)
             if let detail = ask.detail { Text(detail).font(.subheadline).foregroundStyle(.secondary) }
             ForEach(ask.options, id: \.self) { o in
@@ -453,7 +449,7 @@ struct TeamRunView: View {
                         try await API.shared.post("/api/team/runs/\(id)/answer", ["answer": o])
                     }
                 } label: { Text(TeamText.answerLabel(o)).frame(maxWidth: .infinity) }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.pill)
                 .tint(answerTint(o))
                 .controlSize(.large)
                 .accessibilityIdentifier("team.answer.\(o)")
@@ -496,7 +492,7 @@ struct OrgNode: View {
     let live: Bool
     let line: String
     var body: some View {
-        Card(tint: live ? Theme.accent : nil) {
+        Card {
             HStack {
                 Label(title, systemImage: symbol).font(.headline).foregroundStyle(live ? Theme.accent : .primary)
                 Spacer()
@@ -522,7 +518,7 @@ struct WorkerNode: View {
         return parts.joined(separator: " · ")
     }
     var body: some View {
-        Card(tint: TeamText.taskColor(m.status)) {
+        Card {
             Button { withAnimation(.snappy) { open.toggle() } } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
@@ -555,7 +551,7 @@ struct BriefText: View {
                 if line.hasPrefix("## ") {
                     Text(inline(String(line.dropFirst(3)))).font(.headline).padding(.top, 6)
                 } else if line.hasPrefix("# ") {
-                    Text(inline(String(line.dropFirst(2)))).font(.title3.weight(.bold))
+                    Text(inline(String(line.dropFirst(2)))).font(.title3.weight(.semibold))
                 } else if line.hasPrefix("- ") {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text("•").foregroundStyle(.secondary)

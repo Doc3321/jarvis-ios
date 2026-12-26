@@ -64,7 +64,7 @@ struct VoiceSettingsView: View {
                             if i.profile.voice == v.id {
                                 Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.ok).font(.title2)
                             } else {
-                                Button("Use") { use(v.id, v.name) }.buttonStyle(.glass)
+                                Button("Use") { use(v.id, v.name) }.buttonStyle(.quiet)
                             }
                         }
                     }
@@ -93,7 +93,7 @@ struct VoiceSettingsView: View {
                             if info.value?.profile.voice == v.id {
                                 Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.ok)
                             } else if s.configured {
-                                Button("Use") { use(v.id, v.name) }.buttonStyle(.glass)
+                                Button("Use") { use(v.id, v.name) }.buttonStyle(.quiet)
                             }
                         }
                         .swipeActions {
@@ -183,7 +183,9 @@ struct VoiceSettingsView: View {
     }
 
     private func save(_ body: ElTuningBody) {
-        Task { await Toaster.shared.run("Saved") { try await API.shared.put("/api/voice/elevenlabs/settings", body) }; tuning = nil; await reload() }
+        Task {
+            if await Toaster.shared.run("Saved", { try await API.shared.put("/api/voice/elevenlabs/settings", body) }) { await reload(); tuning = nil }
+        }
     }
 
     private func reload() async { await info.load(); await el.load() }

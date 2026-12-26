@@ -116,7 +116,7 @@ struct FinanceView: View {
                         NavigationLink {
                             FinanceLinesView(title: a.title, query: "scope=\(scope)&from=\(o.from)&to=\(o.to)&alertId=\(a.id)")
                         } label: {
-                            Card(tint: .orange) {
+                            Card {
                                 HStack { Text(a.title).font(.headline); Spacer(); Text(FinanceMoney.text(a.amount, a.currency)).font(.headline.monospacedDigit()) }
                                 Text(a.explanation).font(.subheadline)
                                 Text(a.action).font(.caption).foregroundStyle(.secondary)

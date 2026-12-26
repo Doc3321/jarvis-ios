@@ -136,11 +136,11 @@ struct InboxView: View {
 
 struct PausedBanner: View {
     var body: some View {
-        Card(tint: Theme.waiting) {
+        Card {
             Label("Jarvis is paused", systemImage: "pause.circle.fill").font(.headline)
             Text("He won't act or contact anyone until you resume.").font(.subheadline).foregroundStyle(.secondary)
             Button("Resume") { Task { await Toaster.shared.run("Jarvis is back to work") { try await API.shared.post("/api/control/resume") } } }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.pill)
         }
     }
 }
@@ -153,7 +153,7 @@ struct InboxCard: View {
         switch item {
         case .decision(let d):
             NavigationLink(value: Route.decision(d.id)) {
-                Card(tint: d.deadlineUtc != nil ? Theme.urgent : Theme.accent) {
+                Card {
                     HStack {
                         Label("Your call", systemImage: "questionmark.bubble.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
                         Spacer()
@@ -167,7 +167,7 @@ struct InboxCard: View {
             .accessibilityIdentifier("inbox.decision")
 
         case .approval(_, let actionId, let title, let detail, let risk, let at):
-            Card(tint: risk >= 3 ? Theme.urgent : Theme.waiting) {
+            Card {
                 HStack {
                     Label(risk >= 3 ? "Needs your OK · Face ID" : "Needs your OK", systemImage: risk >= 3 ? "faceid" : "hand.raised.fill")
                         .font(.caption.weight(.semibold)).foregroundStyle(risk >= 3 ? Theme.urgent : Theme.waiting)
@@ -178,17 +178,17 @@ struct InboxCard: View {
                 if let detail, !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(.secondary) }
                 HStack(spacing: 10) {
                     Button { act("Approved") { try await Approvals.approve(actionId) } } label: { Label("Approve", systemImage: "checkmark").frame(maxWidth: .infinity) }
-                        .buttonStyle(.glassProminent).tint(Theme.ok)
+                        .buttonStyle(.pill)
                         .accessibilityIdentifier("inbox.approve")
                     Button { act("Denied") { try await Approvals.deny(actionId, reason: "denied in the iPhone app") } } label: { Label("Deny", systemImage: "xmark").frame(maxWidth: .infinity) }
-                        .buttonStyle(.glass)
+                        .buttonStyle(.quiet)
                 }
                 .controlSize(.large)
                 .disabled(busy)
             }
 
         case .browser(let taskId, let title, let detail, let at):
-            Card(tint: Theme.waiting) {
+            Card {
                 HStack {
                     Label("Needs you in the browser", systemImage: "globe").font(.caption.weight(.semibold)).foregroundStyle(Theme.waiting)
                     Spacer()
@@ -198,24 +198,24 @@ struct InboxCard: View {
                 Text(detail).font(.subheadline).foregroundStyle(.secondary)
                 HStack(spacing: 10) {
                     NavigationLink(value: Route.browser) { Label("Browser", systemImage: "safari").lineLimit(1).frame(maxWidth: .infinity) }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.pill)
                     Button { act("Thanks: the agent continues") { try await API.shared.post("/api/agent-tasks/\(taskId)/help-done") } } label: { Text("Done, continue").lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity) }
-                        .buttonStyle(.glass)
+                        .buttonStyle(.quiet)
                 }
                 .controlSize(.large)
                 .disabled(busy)
             }
 
         case .uncertain(let actionId, let title, let detail, _):
-            Card(tint: Theme.waiting) {
+            Card {
                 Label("Not sure it went out", systemImage: "questionmark.circle.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.waiting)
                 Text(title).font(.headline)
                 if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(.secondary) }
                 HStack(spacing: 10) {
                     Button("It went out") { act("Marked as sent") { try await API.shared.post("/api/actions/\(actionId)/reconcile", ["happened": true]) } }
-                        .buttonStyle(.glassProminent).frame(maxWidth: .infinity)
+                        .buttonStyle(.pill).frame(maxWidth: .infinity)
                     Button("It didn't") { act("Marked as not sent") { try await API.shared.post("/api/actions/\(actionId)/reconcile", ["happened": false]) } }
-                        .buttonStyle(.glass).frame(maxWidth: .infinity)
+                        .buttonStyle(.quiet).frame(maxWidth: .infinity)
                 }
                 .disabled(busy)
             }
@@ -228,7 +228,7 @@ struct InboxCard: View {
 
         case .handoff(let h):
             NavigationLink(value: Route.assignment(h.id)) {
-                Card(tint: Theme.accent) {
+                Card {
                     Label("Your move · \(h.environmentKey)", systemImage: "arrow.triangle.branch").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
                     Text(h.objective).font(.headline).foregroundStyle(.primary).multilineTextAlignment(.leading)
                     Text("Updated \(h.lastUpdateAt.ago)").font(.caption).foregroundStyle(.secondary)
@@ -256,8 +256,6 @@ enum Route: Hashable {
     case memory
     case persona
     case mission
-    case alarms
-    case minimal
     case context
     case aiChats, goals, knowledge, actionsHistory, apps, codeHandoffs, workspaceTasks, calls
     case finance
@@ -289,8 +287,6 @@ enum Route: Hashable {
         case .memory: MemoryView()
         case .persona: PersonaView()
         case .mission: MissionView()
-        case .alarms: AlarmsView()
-        case .minimal: MinimalModeView()
         case .context: PhoneContextView()
         case .aiChats: AIChatsView()
         case .goals: GoalsListView()
@@ -343,7 +339,7 @@ struct AskCard: View {
     private var symbol: String { ask.isPermission ? (ask.needsPasskey ? "faceid" : "hand.raised.fill") : ask.isSignIn ? "key.fill" : "terminal.fill" }
 
     var body: some View {
-        Card(tint: tint) {
+        Card {
             HStack {
                 Label(label, systemImage: symbol).font(.caption.weight(.semibold)).foregroundStyle(tint)
                 Spacer()
@@ -367,40 +363,40 @@ struct AskCard: View {
                     Button { act(ask.needsPasskey ? "Approved with Face ID" : "Approved") { try await Asks.answer(ask, "approve") } } label: {
                         Label("Approve", systemImage: ask.needsPasskey ? "faceid" : "checkmark").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.glassProminent).tint(Theme.ok)
+                    .buttonStyle(.pill)
                     .accessibilityIdentifier("inbox.ask.approve")
                     Button { act("Denied") { try await Asks.answer(ask, "deny") } } label: { Label("Deny", systemImage: "xmark").frame(maxWidth: .infinity) }
-                        .buttonStyle(.glass)
+                        .buttonStyle(.quiet)
                 } else if ask.isSignIn {
                     if let s = ask.url, let url = URL(string: s) {
                         Button {
                             openURL(url)
                             Task { try? await Asks.acknowledge(ask.id) }
                         } label: { Label("Open", systemImage: "safari").frame(maxWidth: .infinity) }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.pill)
                     }
                     Button { act("Thanks") { try await Asks.answer(ask, "done") } } label: { Text("Done").frame(maxWidth: .infinity) }
-                        .buttonStyle(.glass)
+                        .buttonStyle(.quiet)
                 } else if let runId = ask.teamRunId {
                     // The team (CEO + workers): a budget pause (continue / finish / cancel) or "the brief is ready".
                     if ask.options.contains("continue") {
                         Button { act("Continuing") { try await Asks.answer(ask, "continue") } } label: { Text("Continue").frame(maxWidth: .infinity) }
-                            .buttonStyle(.glassProminent)
+                            .buttonStyle(.pill)
                             .accessibilityIdentifier("inbox.team.continue")
                         Button { act("Finishing with what we have") { try await Asks.answer(ask, "finish") } } label: { Text("Finish").frame(maxWidth: .infinity) }
-                            .buttonStyle(.glass)
+                            .buttonStyle(.quiet)
                     } else {
                         NavigationLink(value: Route.teamRun(runId)) { Label("Open brief", systemImage: "doc.text.magnifyingglass").frame(maxWidth: .infinity) }
-                            .buttonStyle(.glassProminent)
+                            .buttonStyle(.pill)
                     }
                     if ask.options.contains("continue") {
                         NavigationLink(value: Route.teamRun(runId)) { Image(systemName: "person.3").frame(minWidth: 36, minHeight: 36) }
-                            .buttonStyle(.glass)
+                            .buttonStyle(.quiet)
                             .accessibilityLabel("Open the team run")
                     }
                 } else if ask.options.contains("done") {
                     Button { act("Marked done") { try await Asks.answer(ask, "done") } } label: { Text("Done").frame(maxWidth: .infinity) }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.pill)
                 }
                 Menu {
                     Button("Later (30 min)", systemImage: "clock") { act("Snoozed for 30 minutes") { try await Asks.snooze(ask.id) } }
@@ -413,7 +409,7 @@ struct AskCard: View {
                         Button("Cancel the run", systemImage: "stop.circle", role: .destructive) { act("Cancelled") { try await Asks.answer(ask, "cancel") } }
                     }
                 } label: { Image(systemName: "ellipsis").frame(minWidth: 36, minHeight: 36) }
-                .buttonStyle(.glass)
+                .buttonStyle(.quiet)
                 .accessibilityLabel("More")
             }
             .controlSize(.large)

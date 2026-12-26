@@ -9,7 +9,7 @@ enum Notifications {
         let approve = UNNotificationAction(identifier: "APPROVE", title: "Approve", options: [.authenticationRequired], icon: UNNotificationActionIcon(systemImageName: "checkmark"))
         let deny = UNNotificationAction(identifier: "DENY", title: "Deny", options: [.destructive], icon: UNNotificationActionIcon(systemImageName: "xmark"))
         let done = UNNotificationAction(identifier: "HELP_DONE", title: "Done, continue", options: [.authenticationRequired], icon: UNNotificationActionIcon(systemImageName: "checkmark.circle"))
-        let openBrowser = UNNotificationAction(identifier: "OPEN_BROWSER", title: "Open the browser", options: [.foreground], icon: UNNotificationActionIcon(systemImageName: "safari"))
+        let openBrowser = UNNotificationAction(identifier: "OPEN_BROWSER", title: "Open", options: [.foreground], icon: UNNotificationActionIcon(systemImageName: "safari"))
         // Attention broker asks (askId in the payload). High-risk Claude Code approvals answer passkey_required here, and
         // the owner is told to open Jarvis for Face ID. Sign-in links open in Safari on this phone, never inside Jarvis.
         let askApprove = UNNotificationAction(identifier: "ASK_APPROVE", title: "Approve", options: [.authenticationRequired], icon: UNNotificationActionIcon(systemImageName: "checkmark"))
@@ -31,8 +31,22 @@ enum Notifications {
     }
 
     static func requestAndRegister() async {
+        await postVoipToken()
         let granted = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
         if granted { await MainActor.run { UIApplication.shared.registerForRemoteNotifications() } }
+    }
+
+    /// The call (VoIP) token, posted with the signed-in session. iOS may hand it out before the first sign-in.
+    static func postVoipToken() async {
+        guard let token = UserDefaults.standard.string(forKey: "jarvis.voipToken") else { return }
+        let label = await UIDevice.current.name
+        try? await API.shared.post("/api/ios/voip-token", ["token": token, "label": label])
+    }
+
+    /// "Jarvis needs you" comes from two places with the same payload: his computer and the agent's browser.
+    static func isComputerTask(_ id: String) async -> Bool {
+        let tasks = (try? await API.shared.get("/api/computer/tasks?take=30", as: [ComputerTask].self)) ?? []
+        return tasks.contains { $0.id.lowercased() == id.lowercased() }
     }
 
     /// Runs a notification button. Returns quickly; iOS gives a few seconds in the background.
@@ -64,10 +78,18 @@ enum Notifications {
                 await confirm("Denied")
             case "HELP_DONE":
                 guard let taskId else { return }
-                try await API.shared.post("/api/agent-tasks/\(taskId)/help-done")
-                await confirm("Thanks: the agent continues")
+                if await isComputerTask(taskId) {
+                    try? await API.shared.post("/api/computer/handback", ["target": "jarvis"])      // only if he still holds the screen
+                    try await API.shared.post("/api/computer/tasks/\(taskId)/done")
+                } else {
+                    try await API.shared.post("/api/agent-tasks/\(taskId)/help-done")
+                }
+                await confirm("Thanks. He carries on.")
             case "OPEN_BROWSER":
-                await MainActor.run { AppRouter.shared.open(.browser) }
+                var onComputer = false
+                if let taskId { onComputer = await isComputerTask(taskId) }
+                let target: AppRouter.Destination = onComputer ? .computer : .browser
+                await MainActor.run { AppRouter.shared.open(target) }
             case "ASK_APPROVE", "ASK_DENY", "ASK_DONE":
                 guard let askId else { return }
                 let answer = action == "ASK_APPROVE" ? "approve" : action == "ASK_DENY" ? "deny" : "done"

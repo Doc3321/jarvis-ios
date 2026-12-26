@@ -12,21 +12,6 @@ struct PlanView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
-                    NavigationLink(value: Route.alarms) {
-                        Card {
-                            HStack {
-                                Image(systemName: "alarm.fill").font(.title2).foregroundStyle(Theme.accent)
-                                VStack(alignment: .leading) {
-                                    Text("Mission alarms").font(.headline).foregroundStyle(.primary)
-                                    Text(AlarmStore.shared.alarms.first(where: \.enabled).map { "\($0.timeText) · \($0.mission.title)" } ?? "Wake up only after push-ups or a scan").font(.subheadline).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-                            }
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("plan.alarms")
                     NavigationLink(value: Route.finance) {
                         Card {
                             HStack {
@@ -147,7 +132,7 @@ struct TodoRow: View {
                     busy = false
                 }
             } label: { Text(busy ? "…" : "Done").font(.subheadline.weight(.semibold)) }
-            .buttonStyle(.bordered).disabled(busy)
+            .buttonStyle(.quiet).disabled(busy)
         }
         .padding(.vertical, 4)
     }
@@ -156,7 +141,7 @@ struct TodoRow: View {
 struct RoutineRow: View {
     let r: Routine
     var body: some View {
-        Card(tint: r.isActive ? Theme.ok : .gray) {
+        Card {
             HStack {
                 Text(r.name).font(.headline)
                 Spacer()
@@ -223,6 +208,7 @@ struct NewRoutineSheet: View {
     @State private var time = Calendar.current.date(bySettingHour: 8, minute: 0, second: 0, of: Date())!
     @State private var hours = 6
     @State private var weekday = "sun"
+    @State private var busy = false
     @Environment(\.dismiss) private var dismiss
 
     private var schedule: String {
@@ -275,10 +261,13 @@ struct NewRoutineSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add") {
                         let body = ["name": name.trimmed, "instruction": instruction.trimmed, "schedule": schedule, "kind": kind]
-                        Task { await Toaster.shared.run("Routine added") { try await API.shared.post("/api/routines", body) } }
-                        dismiss()
+                        busy = true
+                        Task {
+                            if await Toaster.shared.run("Routine added", { try await API.shared.post("/api/routines", body) }) { dismiss() }
+                            busy = false
+                        }
                     }
-                    .disabled(name.trimmed.isEmpty || instruction.trimmed.isEmpty)
+                    .disabled(name.trimmed.isEmpty || instruction.trimmed.isEmpty || busy)
                 }
             }
         }

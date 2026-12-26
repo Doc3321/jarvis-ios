@@ -128,9 +128,13 @@ final class VoiceSession {
     /// A NEW voice conversation: Jarvis greets first ("Hello, sir." + at most one line about what needs him), then listens.
     func startConversation() async {
         cancel()
-        guard await Self.authorize() else { phase = .failed("Allow the microphone and speech recognition in Settings."); return }
+        let mine = gen               // closing the sheet (cancel) moves gen on: nothing below may touch the mic after that
+        let allowed = await Self.authorize()
+        guard gen == mine, !Task.isCancelled else { return }
+        guard allowed else { phase = .failed("Allow the microphone and speech recognition in Settings."); return }
         do { try configureSession() } catch { phase = .failed("Audio: \(error.localizedDescription)"); return }
         let opening = (try? await API.shared.get("/api/voice/opening", as: VoiceOpening.self))?.text ?? "Hello, sir."
+        guard gen == mine, !Task.isCancelled else { return }
         replyText = opening
         play(path: "/api/voice/tts", body: ["text": opening], thenListen: true)
     }
@@ -145,7 +149,8 @@ final class VoiceSession {
     /// Push-to-talk: press = interrupt + listen; release = send.
     func pressBegan() async {
         if phase == .speaking || phase == .thinking { stopTurn(measure: true) }
-        if phase == .listening { pushToTalk = true; silenceTimer?.invalidate(); return }
+        pushToTalk = true            // set before any wait, so lifting the finger early is noticed
+        if phase == .listening { silenceTimer?.invalidate(); return }
         await beginListening(ptt: true)
     }
 
@@ -158,7 +163,8 @@ final class VoiceSession {
     /// Stop Jarvis mid-answer: cancel the request (server stops generating), flush queued audio, listen again.
     func interrupt() {
         stopTurn(measure: true)
-        Task { await beginListening(ptt: false) }
+        let mine = gen
+        Task { if gen == mine { await beginListening(ptt: false) } }
     }
 
     private func stopTurn(measure: Bool) {
@@ -175,7 +181,11 @@ final class VoiceSession {
     }
 
     private func beginListening(ptt: Bool) async {
-        guard await Self.authorize() else { phase = .failed("Allow the microphone and speech recognition in Settings."); return }
+        let mine = gen
+        let allowed = await Self.authorize()
+        guard gen == mine, !Task.isCancelled else { return }         // closed while iOS was asking
+        guard allowed else { pushToTalk = false; phase = .failed("Allow the microphone and speech recognition in Settings."); return }
+        if ptt && !pushToTalk { phase = .idle; return }              // the finger was lifted before the mic was ready
         do {
             try configureSession()
             try beginRecognition()
@@ -413,7 +423,8 @@ final class VoiceSession {
         watchdog?.invalidate()
         if firstAudioAt != nil && speechEndAt != nil { report(interrupted: false) }
         phase = .idle
-        if listenAfter { Task { await beginListening(ptt: false) } }
+        let mine = gen
+        if listenAfter { Task { if gen == mine { await beginListening(ptt: false) } } }
         listenAfter = handsFree
     }
 

@@ -1,137 +1,89 @@
 import AVKit
 import SwiftUI
 
-/// Talk: the conversation with Jarvis. Type, or tap the orb for hands-free voice (he answers out loud).
+/// Talk: the conversation with Jarvis. Type, send photos, videos and files, hold the mic to send a voice message, or
+/// tap the wave to talk out loud.
 struct TalkView: View {
     @State private var messages = Resource<[Message]>("/api/messages")
-    @State private var text = ""
-    @State private var sending: [Message] = []
+    @State private var recent: [Message] = []           // answered just now, until the list has them
+    @State private var outbox = Outbox("talk")
+    @State private var box = AttachmentBox()
     @State private var voice = VoiceSession()
     @State private var voiceOpen = false
     @State private var looking = false
-    @FocusState private var focused: Bool
     @Binding var showControl: Bool
 
     private var all: [Message] {
         let saved = (messages.value ?? []).sorted { $0.createdAt < $1.createdAt }
         let ids = Set(saved.map(\.clientMessageId))
-        return saved + sending.filter { !ids.contains($0.clientMessageId) }
+        return saved + recent.filter { !ids.contains($0.clientMessageId) }
     }
 
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(spacing: 10) {
+                    LazyVStack(spacing: 12) {
                         if let e = messages.error, messages.value == nil { ErrorBanner(text: e) }
-                        if messages.value?.isEmpty == true && sending.isEmpty {
-                            EmptyState(symbol: "bubble.left.and.text.bubble.right", title: "Say anything", detail: "Ask, tell him to do something, or tap the orb and just talk.")
+                        if messages.value?.isEmpty == true && recent.isEmpty && outbox.items.isEmpty {
+                            EmptyState(symbol: "bubble.left.and.text.bubble.right", title: "Say anything", detail: "Type, send a photo, or hold the mic.")
                         }
-                        ForEach(all) { m in Bubble(m: m).id(m.id) }
-                        if sending.contains(where: { $0.id.hasPrefix("local-") }) { TypingDots().frame(maxWidth: .infinity, alignment: .leading) }
+                        ForEach(all) { m in
+                            MessageBubble(text: m.text, mine: m.isOwner, media: m.media, time: m.createdAt, voice: m.channel == "voice")
+                        }
+                        ForEach(outbox.items) { o in OutgoingBubble(o: o, retry: { send(o) }, discard: { outbox.remove(o.id) }) }
+                        if outbox.isSending { TypingDots().frame(maxWidth: .infinity, alignment: .leading) }
                         Color.clear.frame(height: 1).id("bottom")
                     }
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 16)
                     .padding(.top, 8)
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .defaultScrollAnchor(.bottom)
-                .onChange(of: all.count) { withAnimation(.snappy) { proxy.scrollTo("bottom", anchor: .bottom) } }
+                .onChange(of: all.count + outbox.items.count) { withAnimation(.snappy) { proxy.scrollTo("bottom", anchor: .bottom) } }
             }
-            .safeAreaInset(edge: .bottom) { composer }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Composer(placeholder: "Message Jarvis", draftKey: "talk", box: box,
+                         onTalk: { voiceOpen = true; Task { await voice.startConversation() } }, onSend: { send($0) })
+            }
             .navigationTitle("Talk")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button { looking = true } label: { Image(systemName: "doc.viewfinder") }.accessibilityLabel("Look: scan and ask")
+                    Button { looking = true } label: { Image(systemName: "doc.viewfinder") }.accessibilityLabel("Scan a document and ask")
                 }
                 ControlButton(show: $showControl)
             }
             .sheet(isPresented: $looking) { LookView() }
-            .live(messages, every: 12)
-            .sheet(isPresented: $voiceOpen, onDismiss: { voice.cancel(); Task { await messages.load() } }) {
+            .live(every: 12) { await load() }
+            .sheet(isPresented: $voiceOpen, onDismiss: { voice.cancel(); Task { await load() } }) {
                 VoiceSheet(voice: voice)
                     .presentationDetents([.medium, .large])
-                    .presentationBackground(.clear)
+                    .presentationBackground(Theme.surface)
             }
         }
     }
 
-    private var composer: some View {
-        GlassEffectContainer(spacing: 10) {
-            HStack(alignment: .bottom, spacing: 10) {
-                TextField("Message Jarvis", text: $text, axis: .vertical)
-                    .lineLimit(1...6)
-                    .focused($focused)
-                    .padding(.horizontal, 16).padding(.vertical, 12)
-                    .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22, style: .continuous))
-                    .accessibilityIdentifier("talk.input")
-                if text.trimmed.isEmpty {
-                    Button { voiceOpen = true; Task { await voice.startConversation() } } label: {
-                        Image(systemName: "waveform").font(.title3.weight(.semibold)).frame(width: 46, height: 46)
-                    }
-                    .buttonStyle(.glassProminent)
-                    .buttonBorderShape(.circle)
-                    .accessibilityLabel("Talk out loud")
-                    .accessibilityIdentifier("talk.voice")
-                } else {
-                    Button(action: send) {
-                        Image(systemName: "arrow.up").font(.title3.weight(.bold)).frame(width: 46, height: 46)
-                    }
-                    .buttonStyle(.glassProminent)
-                    .buttonBorderShape(.circle)
-                    .accessibilityLabel("Send")
-                    .accessibilityIdentifier("talk.send")
-                }
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.bottom, 6)
-        .animation(.snappy, value: text.trimmed.isEmpty)
+    private func load() async {
+        await messages.load()
+        // Answered on the server even if this phone never heard back.
+        let ids = Set((messages.value ?? []).map(\.clientMessageId))
+        outbox.remove(ids: ids)
+        recent.removeAll { ids.contains($0.clientMessageId) }
     }
 
-    private func send() {
-        let t = text.trimmed
-        guard !t.isEmpty else { return }
-        text = ""
-        let cid = clientId()
-        let pending = Message(id: "local-\(cid)", clientMessageId: cid, role: "owner", text: t, channel: "app", createdAt: Date())
-        sending.append(pending)
+    private func send(_ o: Outgoing) {
+        outbox.sending(o)
         Task {
             do {
-                let r: ChatResult = try await API.shared.post("/api/messages", ["clientMessageId": cid, "text": t], as: ChatResult.self)
-                sending.removeAll { $0.clientMessageId == cid }
-                sending.append(r.owner); sending.append(r.jarvis)
-                await messages.load()
-                let ids = Set((messages.value ?? []).map(\.clientMessageId))
-                sending.removeAll { ids.contains($0.clientMessageId) }
+                // Reading a photo or a video can take Jarvis a few minutes.
+                let r: ChatResult = try await API.shared.postSlow("/api/messages", ChatSendBody(o), as: ChatResult.self, timeout: 300)
+                outbox.remove(o.id)
+                recent.append(r.owner); recent.append(r.jarvis)
+                await load()
             } catch {
-                sending.removeAll { $0.clientMessageId == cid }
-                text = t
-                Toaster.shared.show("Not sent: \(error.localizedDescription)", error: true)
+                outbox.failed(o.id, error.localizedDescription)
             }
-        }
-    }
-}
-
-struct Bubble: View {
-    let m: Message
-    var body: some View {
-        HStack {
-            if m.isOwner { Spacer(minLength: 50) }
-            VStack(alignment: m.isOwner ? .trailing : .leading, spacing: 3) {
-                Text(m.text)
-                    .textSelection(.enabled)
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    .foregroundStyle(m.isOwner ? .white : .primary)
-                    .background(m.isOwner ? AnyShapeStyle(Theme.accent.gradient) : AnyShapeStyle(.background.secondary), in: .rect(cornerRadius: 20, style: .continuous))
-                HStack(spacing: 4) {
-                    if m.channel == "voice" { Image(systemName: "waveform") }
-                    Text(m.createdAt.clock)
-                }
-                .font(.caption2).foregroundStyle(.tertiary)
-            }
-            if !m.isOwner { Spacer(minLength: 50) }
         }
     }
 }
@@ -147,12 +99,12 @@ struct TypingDots: View {
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
-        .background(.background.secondary, in: .capsule)
+        .background(Theme.surface, in: .capsule)
         .onAppear { on = true }
     }
 }
 
-/// Voice mode: a glass orb that breathes with the mic and Jarvis's voice. Tap to talk / interrupt; hold to talk
+/// Voice mode: a circle that breathes with the mic and Jarvis's voice. Tap to talk / interrupt; hold to talk
 /// (push-to-talk: speak while holding, release to send). Shows the audio route and the last measured timings.
 struct VoiceSheet: View {
     let voice: VoiceSession
@@ -162,7 +114,7 @@ struct VoiceSheet: View {
 
     var body: some View {
         VStack(spacing: 18) {
-            Capsule().frame(width: 40, height: 5).foregroundStyle(.secondary.opacity(0.5)).padding(.top, 8)
+            Capsule().frame(width: 40, height: 5).foregroundStyle(Theme.subtle).padding(.top, 8)
             Text(statusText).font(.headline).foregroundStyle(.secondary).contentTransition(.opacity)
             Orb(phase: voice.phase, level: voice.level)
                 .contentShape(Circle())
@@ -190,12 +142,10 @@ struct VoiceSheet: View {
                 Spacer()
                 Toggle("Hands-free", isOn: Binding(get: { voice.handsFree }, set: { voice.handsFree = $0 }))
                     .toggleStyle(.switch).fixedSize().font(.caption)
-                Button("Done") { voice.cancel(); dismiss() }.buttonStyle(.glass)
+                Button("Done") { voice.cancel(); dismiss() }.buttonStyle(.quiet)
             }
         }
-        .padding(.horizontal, 22).padding(.bottom, 20)
-        .glassEffect(.regular, in: .rect(cornerRadius: 36, style: .continuous))
-        .padding(8)
+        .padding(.horizontal, 24).padding(.bottom, 20)
     }
 
     /// One gesture for tap and hold: a press longer than 0.3 s is push-to-talk (release sends); a short one is a tap.
@@ -262,13 +212,9 @@ struct Orb: View {
     var body: some View {
         let scale = 1 + CGFloat(phase == .listening ? level * 0.35 : 0) + (breathe && phase != .idle ? 0.05 : 0)
         ZStack {
-            Circle().fill(tint.gradient).blur(radius: 30).opacity(0.55).scaleEffect(scale * 1.15)
-            Circle()
-                .fill(tint.gradient)
-                .frame(width: 150, height: 150)
-                .glassEffect(.regular.tint(tint.opacity(0.4)).interactive(), in: .circle)
-                .scaleEffect(scale)
-            Image(systemName: icon).font(.system(size: 40, weight: .semibold)).foregroundStyle(.white).symbolEffect(.variableColor.iterative, isActive: phase == .speaking)
+            Circle().fill(tint.opacity(0.15)).frame(width: 170, height: 170).scaleEffect(scale * 1.1)
+            Circle().fill(tint).frame(width: 150, height: 150).scaleEffect(scale)
+            Image(systemName: icon).font(.system(size: 40, weight: .semibold)).foregroundStyle(phase == .idle ? Theme.text : Color.black).symbolEffect(.variableColor.iterative, isActive: phase == .speaking)
         }
         .frame(width: 210, height: 210)
         .animation(.spring(duration: 0.18), value: level)
@@ -277,11 +223,10 @@ struct Orb: View {
 
     private var tint: Color {
         switch phase {
-        case .listening: Theme.accent
-        case .thinking: .purple
-        case .speaking: Theme.ok
+        case .listening, .speaking: Theme.text
+        case .thinking: Theme.subtle
         case .failed: Theme.urgent
-        case .idle: .gray
+        case .idle: Color(hex: 0x2C2C2E)
         }
     }
 

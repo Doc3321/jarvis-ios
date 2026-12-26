@@ -2,7 +2,7 @@ import AppIntents
 import Foundation
 
 /// Siri, Spotlight, Shortcuts and the Action button. "Hey Siri, ask Jarvis …" answers without opening the app;
-/// "Talk to Jarvis" opens straight into voice mode; "Jarvis dock mode" opens the clap-to-wake bedside screen.
+/// "Talk to Jarvis" opens straight into voice mode.
 struct AskJarvisIntent: AppIntent {
     static let title: LocalizedStringResource = "Ask Jarvis"
     static let description = IntentDescription("Send Jarvis a message and hear his answer.")
@@ -28,18 +28,6 @@ struct TalkToJarvisIntent: AppIntent {
     }
 }
 
-struct DockModeIntent: AppIntent {
-    static let title: LocalizedStringResource = "Jarvis dock mode"
-    static let description = IntentDescription("Bedside / desk screen: clock, and clap twice to talk.")
-    static let openAppWhenRun = true
-
-    @MainActor
-    func perform() async throws -> some IntentResult {
-        AppRouter.shared.open(.dock)
-        return .result()
-    }
-}
-
 struct InboxCountIntent: AppIntent {
     static let title: LocalizedStringResource = "What needs me?"
     static let description = IntentDescription("Hear how many things are waiting for you.")
@@ -56,7 +44,7 @@ struct InboxCountIntent: AppIntent {
 @MainActor @Observable
 final class AppRouter {
     static let shared = AppRouter()
-    enum Destination: Equatable { case voice, dock, browser, alert(id: String, deliveryId: String?) }
+    enum Destination: Equatable { case voice, inbox, browser, computer, alert(id: String, deliveryId: String?) }
     var destination: Destination?
     func open(_ d: Destination) { destination = d }
     var alertTarget: (id: String, deliveryId: String?)? { if case .alert(let id, let deliveryId) = destination { return (id, deliveryId) }; return nil }

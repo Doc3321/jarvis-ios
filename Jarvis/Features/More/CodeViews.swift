@@ -144,7 +144,7 @@ struct CodeHandoffDetail: View {
                 if h.status == "ReadyForReview" {
                     Section {
                         Button("Open a draft PR") { Task { await Toaster.shared.run("Opening the PR") { try await API.shared.post("/api/handoff/\(id)/pr", ["title": h.request.prefix(70).description]) }; await res.load() } }
-                            .buttonStyle(.glassProminent)
+                            .buttonStyle(.pill)
                         Button("Discard", role: .destructive) { Task { await Toaster.shared.run("Discarded") { try await API.shared.post("/api/handoff/\(id)/discard") }; await res.load() } }
                     } footer: { Text("Nothing is pushed until you open the PR. You merge it yourself on GitHub.") }
                 }
@@ -188,7 +188,10 @@ struct WorkspaceTasksView: View {
                 TextField("What should it do in the workspace?", text: $prompt, axis: .vertical).lineLimit(2...8)
                 Button("Run") {
                     let p = prompt.trimmed
-                    Task { await Toaster.shared.run("Started") { try await API.shared.post("/api/workspace/tasks", ["agent": agent, "prompt": p]) }; prompt = ""; await rows.load() }
+                    Task {
+                        if await Toaster.shared.run("Started", { try await API.shared.post("/api/workspace/tasks", ["agent": agent, "prompt": p]) }) { prompt = "" }
+                        await rows.load()
+                    }
                 }
                 .disabled(prompt.trimmed.isEmpty)
             } footer: { Text("Runs on your server with its own shell, files and browser. Forgotten when the workspace restarts.") }
@@ -236,7 +239,7 @@ struct WorkspaceTaskDetail: View {
                         TextField("Continue in the same session…", text: $followUp, axis: .vertical).lineLimit(2...6)
                         Button("Send") {
                             let p = followUp.trimmed
-                            Task { await Toaster.shared.run("Continuing") { try await API.shared.post("/api/workspace/tasks", ["agent": agent == "codex" ? "chatgpt" : "claude", "prompt": p, "resume": id]) }; followUp = "" }
+                            Task { if await Toaster.shared.run("Continuing", { try await API.shared.post("/api/workspace/tasks", ["agent": agent == "codex" ? "chatgpt" : "claude", "prompt": p, "resume": id]) }) { followUp = "" } }
                         }
                         .disabled(followUp.trimmed.isEmpty)
                     }

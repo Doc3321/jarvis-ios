@@ -1,6 +1,4 @@
-import PhotosUI
 import SwiftUI
-import UniformTypeIdentifiers
 
 // Work: sections (each with its own brief and agents), the specialists and department leads, the group rooms and
 // uploads. Mirrors the web pages /work, /specialist, /group and /media.
@@ -101,12 +99,6 @@ struct SpecThreadDetail: Codable, Sendable {
     let messages: [SpecMessage]
 }
 
-struct SpecSendBody: Encodable, Sendable {
-    let clientMessageId: String
-    let text: String
-    let mediaIds: [String]
-}
-
 struct WorkDepartment: Codable, Sendable, Hashable {
     let key: String
     let maxWorkers: Int
@@ -182,132 +174,6 @@ struct GroupRoom: Codable, Sendable {
 
 struct GroupRound: Codable, Sendable {
     let problem: String?
-}
-
-// MARK: - Uploading
-
-enum MediaUpload {
-    /// One file as the raw request body. The id makes a retry safe (the server keeps one copy).
-    static func send(_ data: Data, name: String, mime: String, section: String?) async throws -> MediaUploaded {
-        var c = URLComponents(url: API.shared.url("/api/media"), resolvingAgainstBaseURL: true)!
-        var q = [URLQueryItem(name: "clientUploadId", value: clientId()), URLQueryItem(name: "name", value: name)]
-        if let section { q.append(URLQueryItem(name: "section", value: section)) }
-        c.queryItems = q
-        var r = URLRequest(url: c.url!)
-        r.httpMethod = "POST"
-        r.setValue("application/json", forHTTPHeaderField: "Accept")
-        r.setValue("JarvisiOS/1", forHTTPHeaderField: "X-Jarvis-Client")
-        r.setValue(mime, forHTTPHeaderField: "Content-Type")
-        r.timeoutInterval = 300
-        r.httpBody = data
-        let out = try await API.shared.send(r)
-        return try API.decoder.decode(MediaUploaded.self, from: out)
-    }
-}
-
-/// Files picked for the next message (or for the uploads library): each is uploaded as soon as it is picked.
-@MainActor @Observable
-final class AttachmentBox {
-    struct Item: Identifiable, Hashable {
-        let id: String
-        let name: String
-    }
-
-    var items: [Item] = []
-    var uploading = 0
-    var error: String?
-    var section: String?
-    static let limit = 6
-
-    func add(photo: PhotosPickerItem) async {
-        guard let data = try? await photo.loadTransferable(type: Data.self) else { error = "Couldn't read that item."; return }
-        let type = photo.supportedContentTypes.first
-        let ext = type?.preferredFilenameExtension ?? "bin"
-        await upload(data, name: "phone-\(Int(Date().timeIntervalSince1970)).\(ext)", mime: type?.preferredMIMEType ?? "application/octet-stream")
-    }
-
-    func add(file url: URL) async {
-        let scoped = url.startAccessingSecurityScopedResource()
-        let data = try? Data(contentsOf: url)
-        if scoped { url.stopAccessingSecurityScopedResource() }
-        guard let data else { error = "Couldn't read that file."; return }
-        let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-        await upload(data, name: url.lastPathComponent, mime: mime)
-    }
-
-    private func upload(_ data: Data, name: String, mime: String) async {
-        guard items.count + uploading < Self.limit else { error = "At most \(Self.limit) files per message."; return }
-        uploading += 1
-        error = nil
-        do {
-            let u = try await MediaUpload.send(data, name: name, mime: mime, section: section)
-            items.append(Item(id: u.id, name: u.fileName))
-        } catch {
-            self.error = error.localizedDescription
-        }
-        uploading -= 1
-    }
-}
-
-/// Adds the photo picker and the file picker to a screen; `photos` and `files` open them.
-struct AttachPickers: ViewModifier {
-    let box: AttachmentBox
-    @Binding var photos: Bool
-    @Binding var files: Bool
-    @State private var picked: [PhotosPickerItem] = []
-
-    func body(content: Content) -> some View {
-        content
-            .photosPicker(isPresented: $photos, selection: $picked, maxSelectionCount: 4, matching: .any(of: [.images, .videos]))
-            .onChange(of: picked) { _, items in
-                guard !items.isEmpty else { return }
-                picked = []
-                Task { for i in items { await box.add(photo: i) } }
-            }
-            .fileImporter(isPresented: $files, allowedContentTypes: [.audio, .movie, .image], allowsMultipleSelection: false) { result in
-                if case .success(let urls) = result, let url = urls.first { Task { await box.add(file: url) } }
-            }
-    }
-}
-
-struct AttachMenu: View {
-    @Binding var photos: Bool
-    @Binding var files: Bool
-
-    var body: some View {
-        Menu {
-            Button { photos = true } label: { Label("Photo or video", systemImage: "photo.on.rectangle") }
-            Button { files = true } label: { Label("Recording or file", systemImage: "waveform") }
-        } label: {
-            Image(systemName: "paperclip").font(.title3).frame(width: 46, height: 46)
-        }
-        .accessibilityLabel("Attach")
-    }
-}
-
-struct AttachmentChips: View {
-    let box: AttachmentBox
-
-    var body: some View {
-        if !box.items.isEmpty || box.uploading > 0 || box.error != nil {
-            VStack(alignment: .leading, spacing: 6) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(box.items) { item in
-                            Button { box.items.removeAll { $0.id == item.id } } label: {
-                                Label(item.name, systemImage: "xmark").font(.caption).lineLimit(1)
-                                    .padding(.horizontal, 10).padding(.vertical, 6)
-                                    .background(.background.secondary, in: .capsule)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        if box.uploading > 0 { ProgressView().controlSize(.small) }
-                    }
-                }
-                if let e = box.error { Text(e).font(.caption).foregroundStyle(Theme.urgent) }
-            }
-        }
-    }
 }
 
 // MARK: - Work (sections)
@@ -410,8 +276,7 @@ struct WorkSectionView: View {
     private func save() {
         let b = brief.trimmed
         Task {
-            await Toaster.shared.run("Saved") { try await API.shared.put("/api/sections/\(key)", ["brief": b]) }
-            loadedBrief = b
+            if await Toaster.shared.run("Saved", { try await API.shared.put("/api/sections/\(key)", ["brief": b]) }) { loadedBrief = b }
         }
     }
 }
@@ -497,7 +362,7 @@ struct SpecialistView: View {
         Task {
             do {
                 let t: SpecThread = try await API.shared.post("/api/specialists/\(key)/threads", EmptyBody(), as: SpecThread.self)
-                if let title { Config.shared.set(title, forKey: "specialistDraft-\(t.id)") }
+                if let title { Config.shared.set(title, forKey: "draft-thread-\(t.id)") }
                 open = t.id
             } catch {
                 Toaster.shared.show(error.localizedDescription, error: true)
@@ -510,13 +375,15 @@ struct SpecialistThreadView: View {
     let threadId: String
     @State private var detail: SpecThreadDetail?
     @State private var depts = Resource<[WorkDepartment]>("/api/specialists/departments")
-    @State private var text = ""
-    @State private var pending: String?
     @State private var error: String?
     @State private var approving: String?
     @State private var box = AttachmentBox()
-    @State private var photos = false
-    @State private var files = false
+    @State private var outbox: Outbox
+
+    init(threadId: String) {
+        self.threadId = threadId
+        _outbox = State(initialValue: Outbox("thread-\(threadId)"))
+    }
 
     private var spec: SpecInfo? { detail?.specialist }
     private var dept: WorkDepartment? { depts.value?.first { $0.key == spec?.departmentKey } }
@@ -526,18 +393,11 @@ struct SpecialistThreadView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     ForEach(detail?.messages ?? []) { m in
-                        ChatBubble(text: m.text.isEmpty ? "(attached files)" : m.text, mine: m.role == "owner", time: m.createdAt, failed: m.role == "error")
-                        if !m.attachments.isEmpty {
-                            Text(m.attachments.map(\.fileName).joined(separator: ", "))
-                                .font(.caption).foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity, alignment: m.role == "owner" ? .trailing : .leading)
-                        }
+                        MessageBubble(text: m.text, mine: m.role == "owner", media: m.attachments.map { MediaRef(id: $0.id, name: $0.fileName) }, time: m.createdAt, failed: m.role == "error")
                         if let p = m.proposal { proposalCard(m, p) }
                     }
-                    if let pending {
-                        ChatBubble(text: pending, mine: true)
-                        HStack { TypingDots(); Spacer() }
-                    }
+                    ForEach(outbox.items) { o in OutgoingBubble(o: o, retry: { send(o) }, discard: { outbox.remove(o.id) }) }
+                    if outbox.isSending { HStack { TypingDots(); Spacer() } }
                     if let error { ErrorBanner(text: error) }
                     Color.clear.frame(height: 1).id("end")
                 }
@@ -547,25 +407,9 @@ struct SpecialistThreadView: View {
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: detail?.messages.count ?? 0) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
         }
-        .safeAreaInset(edge: .bottom) {
-            VStack(alignment: .leading, spacing: 6) {
-                AttachmentChips(box: box)
-                GlassEffectContainer(spacing: 10) {
-                    HStack(alignment: .bottom, spacing: 8) {
-                        AttachMenu(photos: $photos, files: $files)
-                        TextField("Message \(spec?.name ?? "")…", text: $text, axis: .vertical)
-                            .lineLimit(1...6)
-                            .padding(.horizontal, 16).padding(.vertical, 12)
-                            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22, style: .continuous))
-                        Button(action: send) { Image(systemName: "arrow.up").font(.title3.weight(.bold)).frame(width: 46, height: 46) }
-                            .buttonStyle(.glassProminent).buttonBorderShape(.circle)
-                            .disabled((text.trimmed.isEmpty && box.items.isEmpty) || pending != nil || box.uploading > 0)
-                    }
-                }
-            }
-            .padding(.horizontal, 12).padding(.bottom, 6)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Composer(placeholder: "Message \(spec?.name ?? "")", draftKey: "thread-\(threadId)", box: box, disabled: outbox.isSending, onSend: { send($0) })
         }
-        .modifier(AttachPickers(box: box, photos: $photos, files: $files))
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .live(every: 6) {
@@ -581,7 +425,7 @@ struct SpecialistThreadView: View {
 
     @ViewBuilder
     private func proposalCard(_ m: SpecMessage, _ p: SpecProposal) -> some View {
-        Card(tint: Theme.accent) {
+        Card {
             Text(p.runId == nil ? "Proposes putting the team on this" : "Team run").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             Text(p.goal).font(.subheadline)
             if let run = p.runId {
@@ -595,7 +439,7 @@ struct SpecialistThreadView: View {
             } else {
                 Text(costNote).font(.caption).foregroundStyle(.secondary)
                 Button { approve(m.id) } label: { Text(approving == m.id ? "Starting…" : "Run the team").frame(maxWidth: .infinity) }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.pill)
                     .disabled(approving != nil)
             }
         }
@@ -620,12 +464,8 @@ struct SpecialistThreadView: View {
         do {
             let d: SpecThreadDetail = try await API.shared.get("/api/specialists/threads/\(threadId)")
             detail = d
+            error = nil
             box.section = d.specialist.sectionKey
-            let draftKey = "specialistDraft-\(threadId)"
-            if let draft = Config.shared.string(forKey: draftKey) {
-                Config.shared.removeObject(forKey: draftKey)
-                if d.messages.isEmpty && text.isEmpty { text = draft }
-            }
         } catch is CancellationError {
         } catch let e as URLError where e.code == .cancelled {
         } catch {
@@ -633,23 +473,23 @@ struct SpecialistThreadView: View {
         }
     }
 
-    private func send() {
-        let t = text.trimmed
-        let ids = box.items.map(\.id)
-        guard !t.isEmpty || !ids.isEmpty else { return }
-        text = ""; error = nil; pending = t.isEmpty ? "(attached files)" : t
-        box.items = []
+    private func send(_ o: Outgoing) {
+        outbox.sending(o)
         Task {
             do {
                 // An answer can take a few minutes.
-                let _: JSONValue = try await API.shared.postSlow("/api/specialists/threads/\(threadId)/messages",
-                                                                 SpecSendBody(clientMessageId: clientId(), text: t, mediaIds: ids), as: JSONValue.self)
+                let _: JSONValue = try await API.shared.postSlow("/api/specialists/threads/\(threadId)/messages", ChatSendBody(o), as: JSONValue.self)
+                await load()
+                outbox.remove(o.id)
             } catch {
-                self.error = error.localizedDescription
-                if text.isEmpty { text = t }
+                await load()
+                // The server may have it although the answer never reached this phone.
+                let files = o.media.map(\.id)
+                let arrived = (detail?.messages ?? []).contains { m in
+                    m.role == "owner" && m.createdAt > o.at.addingTimeInterval(-60) && m.text == o.text && m.attachments.map(\.id) == files
+                }
+                if arrived { outbox.remove(o.id) } else { outbox.failed(o.id, error.localizedDescription) }
             }
-            await load()
-            pending = nil
         }
     }
 
@@ -667,6 +507,8 @@ struct SpecialistThreadView: View {
 
 struct GroupView: View {
     @State private var room = "group"
+    @State private var retryText = ""
+    @State private var retryId = ""
     @State private var data: GroupRoom?
     @State private var text = ""
     @State private var pending: String?
@@ -704,7 +546,7 @@ struct GroupView: View {
                     }
                     ForEach(shown?.messages ?? []) { m in GroupBubble(m: m, showTime: !backroom) }
                     if let pending {
-                        ChatBubble(text: pending, mine: true)
+                        MessageBubble(text: pending, mine: true)
                         HStack { TypingDots(); Spacer() }
                     }
                     if listening { Text("Listening at the door…").font(.footnote).foregroundStyle(.secondary) }
@@ -722,22 +564,12 @@ struct GroupView: View {
                         Button(action: listen) {
                             Text(shown?.todayDone == true ? "That's today's. Come back tomorrow." : "Hear what they said today").frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.pill)
                         .disabled(listening || shown?.available != true || shown?.todayDone == true)
                         Text("They only know your sections, goals and conversation titles.").font(.caption2).foregroundStyle(.secondary)
                     }
                 } else {
-                    GlassEffectContainer(spacing: 10) {
-                        HStack(alignment: .bottom, spacing: 10) {
-                            TextField("Message everyone…", text: $text, axis: .vertical)
-                                .lineLimit(1...5)
-                                .padding(.horizontal, 16).padding(.vertical, 12)
-                                .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22, style: .continuous))
-                            Button(action: send) { Image(systemName: "arrow.up").font(.title3.weight(.bold)).frame(width: 46, height: 46) }
-                                .buttonStyle(.glassProminent).buttonBorderShape(.circle)
-                                .disabled(text.trimmed.isEmpty || pending != nil)
-                        }
-                    }
+                    TextBar(placeholder: "Message everyone", text: $text, disabled: pending != nil, send: send)
                 }
             }
             .padding(.horizontal, 12).padding(.bottom, 6)
@@ -759,11 +591,14 @@ struct GroupView: View {
     private func send() {
         let t = text.trimmed
         guard !t.isEmpty else { return }
-        text = ""; note = nil; pending = t
+        // The same words sent again after a failure are the same message to the server.
+        let id = retryText == t ? retryId : clientId()
+        text = ""; note = nil; pending = t; retryText = t; retryId = id
         Task {
             do {
-                let r: GroupRound = try await API.shared.postSlow("/api/group/messages", ["clientMessageId": clientId(), "text": t], as: GroupRound.self)
+                let r: GroupRound = try await API.shared.postSlow("/api/group/messages", ["clientMessageId": id, "text": t], as: GroupRound.self)
                 note = r.problem
+                retryText = ""
             } catch {
                 note = error.localizedDescription
                 if text.isEmpty { text = t }
@@ -793,18 +628,9 @@ struct GroupBubble: View {
     let showTime: Bool
 
     var body: some View {
-        let mine = m.speaker == "owner"
-        HStack {
-            if mine { Spacer(minLength: 40) }
-            VStack(alignment: .leading, spacing: 3) {
-                if !mine { Text(m.name).font(.caption2.weight(.semibold)).foregroundStyle(.secondary) }
-                Text(m.text).textSelection(.enabled)
-                if showTime { Text(m.createdAt.clock).font(.caption2).foregroundStyle(mine ? Color.white.opacity(0.7) : Color.secondary) }
-            }
-            .padding(.horizontal, 14).padding(.vertical, 10)
-            .foregroundStyle(mine ? Color.white : Color.primary)
-            .background(mine ? AnyShapeStyle(Theme.accent.gradient) : AnyShapeStyle(.background.secondary), in: .rect(cornerRadius: 20, style: .continuous))
-            if !mine { Spacer(minLength: 40) }
+        VStack(alignment: .leading, spacing: 4) {
+            if m.speaker != "owner" { Text(m.name).font(.caption.weight(.semibold)).foregroundStyle(Theme.subtle).padding(.leading, 16) }
+            MessageBubble(text: m.text, mine: m.speaker == "owner", time: showTime ? m.createdAt : nil)
         }
     }
 }
@@ -814,14 +640,12 @@ struct GroupBubble: View {
 struct UploadsView: View {
     @State private var list = Resource<MediaListing>("/api/media")
     @State private var box = AttachmentBox()
-    @State private var photos = false
-    @State private var files = false
+    @State private var source: AttachSource?
 
     var body: some View {
         List {
             if let e = list.error, list.value == nil { ErrorBanner(text: e) }
-            if let e = box.error { ErrorBanner(text: e) }
-            if box.uploading > 0 { HStack { ProgressView(); Text("Uploading…").foregroundStyle(.secondary) } }
+            if !box.isEmpty || box.error != nil { AttachmentChips(box: box) }
             if list.value?.uploads.isEmpty == true {
                 EmptyState(symbol: "paperclip", title: "No uploads yet", detail: "Add a photo, a recording or a video. Jarvis reads each one once and his agents use the summary.")
             }
@@ -855,11 +679,12 @@ struct UploadsView: View {
         }
         .navigationTitle("Uploads")
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { AttachMenu(photos: $photos, files: $files) }
+            ToolbarItem(placement: .topBarTrailing) { AttachMenu(source: $source) { Image(systemName: "plus") } }
         }
-        .modifier(AttachPickers(box: box, photos: $photos, files: $files))
-        .onChange(of: box.items.count) {
-            box.items = []
+        .modifier(AttachPickers(box: box, source: $source))
+        .onChange(of: box.items) {
+            guard box.items.contains(where: { $0.progress == .done }) else { return }
+            box.removeDone()
             Task { await list.load() }
         }
         .live(list, every: 6)

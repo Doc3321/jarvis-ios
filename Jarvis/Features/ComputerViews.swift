@@ -8,7 +8,7 @@ struct ComputerTaskCard: View {
     @State private var busy = false
 
     var body: some View {
-        Card(tint: Theme.statusColor(t.status)) {
+        Card {
             HStack {
                 Label(t.statusLabel, systemImage: "desktopcomputer").font(.caption.weight(.semibold)).foregroundStyle(Theme.statusColor(t.status))
                 if t.status == "Running" { ProgressView().controlSize(.mini) }
@@ -27,16 +27,16 @@ struct ComputerTaskCard: View {
         if t.status == "WaitingApproval", let approval = t.pendingApprovalId {
             HStack(spacing: 10) {
                 Button { act("Approved") { try await Approvals.approve(approval) } } label: { Label("Approve", systemImage: "checkmark").frame(maxWidth: .infinity) }
-                    .buttonStyle(.glassProminent).tint(Theme.ok)
+                    .buttonStyle(.pill)
                     .accessibilityIdentifier("computer.approve")
                 Button { act("Jarvis won't click it") { try await Approvals.deny(approval, reason: "denied in the iPhone app") } } label: { Label("Don't", systemImage: "xmark").frame(maxWidth: .infinity) }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.quiet)
             }
-            NavigationLink(value: Route.computer) { Label("Watch his screen", systemImage: "eye").frame(maxWidth: .infinity) }.buttonStyle(.glass)
+            NavigationLink(value: Route.computer) { Label("Watch his screen", systemImage: "eye").frame(maxWidth: .infinity) }.buttonStyle(.quiet)
         } else if t.status == "WaitingOwner" {
             HStack(spacing: 10) {
                 NavigationLink(value: Route.computer) { Label("Take over", systemImage: "hand.raised").lineLimit(1).frame(maxWidth: .infinity) }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.pill)
                 Button {
                     act("Thanks: Jarvis continues") {
                         // Give the screen back first if he still holds it, then let the task go on.
@@ -44,13 +44,13 @@ struct ComputerTaskCard: View {
                         try await API.shared.post("/api/computer/tasks/\(t.id)/done")
                     }
                 } label: { Text("Done, continue").lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity) }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.quiet)
             }
         } else if t.isOpen {
             HStack(spacing: 10) {
-                NavigationLink(value: Route.computer) { Label("Watch", systemImage: "eye").frame(maxWidth: .infinity) }.buttonStyle(.glass)
+                NavigationLink(value: Route.computer) { Label("Watch", systemImage: "eye").frame(maxWidth: .infinity) }.buttonStyle(.quiet)
                 Button(role: .destructive) { act("Stopped") { try await API.shared.post("/api/computer/tasks/\(t.id)/cancel") } } label: { Label("Stop", systemImage: "stop.fill").frame(maxWidth: .infinity) }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.quiet)
             }
         }
     }

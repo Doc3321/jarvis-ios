@@ -10,14 +10,20 @@ final class Resource<T: Decodable & Sendable> {
     private(set) var value: T?
     private(set) var error: String?
     private(set) var loading = false
+    private var again = false
     var path: String
 
     init(_ path: String) { self.path = path }
 
     func load() async {
-        if loading { return }
+        // A reload asked for while one is running runs again right after it, so a change is never missed.
+        if loading { again = true; return }
         loading = true
         defer { loading = false }
+        repeat { again = false; await loadOnce() } while again && !Task.isCancelled
+    }
+
+    private func loadOnce() async {
         do {
             value = try await API.shared.get(path, as: T.self)
             error = nil
@@ -94,7 +100,10 @@ final class Toaster {
         hideTask = Task { try? await Task.sleep(for: .seconds(error ? 4 : 2.2)); if !Task.isCancelled { self.message = nil } }
     }
 
-    func run(_ success: String?, _ work: @escaping () async throws -> Void) async {
+    /// Returns whether it worked: screens clear a field or close only on true, so a failed save never loses text.
+    @discardableResult
+    func run(_ success: String?, _ work: @escaping () async throws -> Void) async -> Bool {
+        var ok = true
         do {
             try await work()
             if let success { show(success) }
@@ -102,8 +111,10 @@ final class Toaster {
         } catch {
             show(error.localizedDescription, error: true)
             UINotificationFeedbackGenerator().notificationOccurred(.error)
+            ok = false
         }
         Refresh.shared.bump()
+        return ok
     }
 }
 

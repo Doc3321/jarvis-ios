@@ -24,11 +24,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, PKPushRegistryDelegate
 
     func pushRegistry(_ registry: PKPushRegistry, didUpdate pushCredentials: PKPushCredentials, for type: PKPushType) {
         let token = pushCredentials.token.map { String(format: "%02x", $0) }.joined()
-        let label = UIDevice.current.name
-        Task {
-            // Rides on the signed-in session; if not signed in yet, the next launch registers it.
-            try? await API.shared.post("/api/ios/voip-token", ["token": token, "label": label])
-        }
+        // Kept on the phone and posted now if signed in, and again right after every sign-in.
+        UserDefaults.standard.set(token, forKey: "jarvis.voipToken")
+        if API.shared.hasSession { Task { await Notifications.postVoipToken() } }
     }
 
     // MARK: regular notifications
@@ -53,11 +51,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate, PKPushRegistryDelegate
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let info = response.notification.request.content.userInfo
         if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
-            if info["taskId"] != nil { await MainActor.run { AppRouter.shared.open(.browser) } }
+            let target: AppRouter.Destination
             if let incident = info["incidentId"] as? String {
-                let delivery = info["deliveryId"] as? String
-                await MainActor.run { AppRouter.shared.open(.alert(id: incident, deliveryId: delivery)) }
+                target = .alert(id: incident, deliveryId: info["deliveryId"] as? String)
+            } else if info["askId"] == nil, info["actionId"] == nil, let task = info["taskId"] as? String {
+                target = await Notifications.isComputerTask(task) ? .computer : .browser
+            } else {
+                target = .inbox           // approvals, questions and everything else: the card is in the Inbox
             }
+            await MainActor.run { AppRouter.shared.open(target); Refresh.shared.bump() }
             return
         }
         await Notifications.handle(action: response.actionIdentifier, userInfo: info)

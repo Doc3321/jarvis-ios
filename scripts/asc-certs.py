@@ -5,8 +5,8 @@ Every fresh CI runner has an empty keychain, so automatic signing with the API k
 new Apple Development certificate on each run until the account hits its limit. This script:
 
   snapshot <file>   save the ids of the development certificates that exist before the build
-  cleanup  <file>   revoke development certificates created via the API since the snapshot
-                    (only ones named "Created via API", i.e. made by this run's xcodebuild)
+  cleanup  <file>   revoke development certificates that appeared since the snapshot
+                    (made by this run's xcodebuild)
 
 Revoking a development certificate never affects builds already on TestFlight or the App
 Store: those are signed with a distribution certificate, which this script never touches.
@@ -82,7 +82,12 @@ def main():
     except FileNotFoundError:
         print("no snapshot; nothing revoked")
         return
-    new = [c for c in certs if c["id"] not in before and c["attributes"]["name"] == API_NAME]
+    # Any development certificate that appeared during this run was made by this run's xcodebuild
+    # (the API reports names like "Apple Development: Created via API (...)", not the portal's label).
+    new = [c for c in certs if c["id"] not in before]
+    for c in certs:
+        a = c["attributes"]
+        print(f"seen {a['certificateType']} '{a['name']}' {'NEW' if c in new else 'old'}")
     for c in new:
         try:
             call("DELETE", f"/certificates/{c['id']}")

@@ -77,6 +77,7 @@ struct GoalsListView: View {
 struct NewGoalSheet: View {
     var onDone: () -> Void
     @State private var title = ""
+    @State private var busy = false
     @State private var hasDeadline = false
     @State private var deadline = Date().addingTimeInterval(7 * 86400)
     @State private var importance = "High"
@@ -99,10 +100,13 @@ struct NewGoalSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add") {
                         let body = NewGoal(title: title.trimmed, deadlineUtc: hasDeadline ? ISO8601DateFormatter().string(from: deadline) : nil, importance: importance, commitment: commitment)
-                        Task { await Toaster.shared.run("Goal added") { try await API.shared.post("/api/goals", body) }; onDone() }
-                        dismiss()
+                        busy = true
+                        Task {
+                            if await Toaster.shared.run("Goal added", { try await API.shared.post("/api/goals", body) }) { onDone(); dismiss() }
+                            busy = false
+                        }
                     }
-                    .disabled(title.trimmed.isEmpty)
+                    .disabled(title.trimmed.isEmpty || busy)
                 }
             }
         }
@@ -127,7 +131,7 @@ struct GoalDetailView: View {
             if let d = res.value {
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(d.goal.title).font(.title3.weight(.bold))
+                        Text(d.goal.title).font(.title3.weight(.semibold))
                         if d.goal.outcome != d.goal.title { Text(d.goal.outcome).foregroundStyle(.secondary) }
                         HStack {
                             StatusPill(text: d.goal.status, color: Theme.statusColor(d.goal.status))

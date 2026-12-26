@@ -1,12 +1,10 @@
 import SwiftUI
 
-/// Activity: what Jarvis and his agent are doing right now, and what they did.
-struct ActivityView: View {
+/// Agents: what they are doing now, what they finished, and the ways to put them to work.
+struct AgentsView: View {
     @State private var tasks = Resource<[AgentTask]>("/api/agent-tasks")
-    @State private var today = Resource<Today>("/api/today")
     @State private var runs = Resource<[Run]>("/api/activity?limit=40")
     @State private var team = Resource<[TeamRunSummary]>("/api/team/runs")
-    @State private var computer = Resource<[ComputerTask]>("/api/computer/tasks?take=8")
     @State private var newTask = false
     @Binding var showControl: Bool
 
@@ -15,95 +13,76 @@ struct ActivityView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     if let e = tasks.error, tasks.value == nil { ErrorBanner(text: e) }
-                    let open = (tasks.value ?? []).filter(\.isOpen)
+                    let threads = AgentThread.build(tasks.value ?? [])
+                    let open = threads.filter(\.active)
+                    if tasks.value != nil && open.isEmpty {
+                        EmptyState(symbol: "person.2", title: "No one is working", detail: "Give an agent a job and follow it here.")
+                    }
+                    Button { newTask = true } label: { Text("New task").frame(maxWidth: .infinity) }
+                        .buttonStyle(.pill).controlSize(.large)
+                        .accessibilityIdentifier("agents.new")
                     if !open.isEmpty {
                         SectionHeader(title: "Working on", count: open.count)
-                        ForEach(open) { t in NavigationLink { AgentThreadView(threadId: t.id) } label: { TaskCard(t: t) }.buttonStyle(.plain) }
+                        ForEach(open) { th in threadCard(th) }
                     }
-                    let comp = computer.value ?? []
-                    if !comp.isEmpty {
-                        SectionHeader(title: "His computer", count: comp.filter(\.isOpen).count)
-                        ForEach(comp.prefix(5)) { t in ComputerTaskCard(t: t, actions: t.isOpen) }
-                    }
-                    let teamRuns: [TeamRunSummary] = (team.value ?? []).filter { $0.showInActivity }
-                    if !teamRuns.isEmpty {
-                        SectionHeader(title: "Team", count: teamRuns.filter { $0.isActive }.count)
-                        ForEach(teamRuns) { r in NavigationLink(value: Route.teamRun(r.id)) { TeamRunRow(run: r) }.buttonStyle(.plain) }
-                    }
-                    let adv = today.value?.advanced ?? []
-                    if !adv.isEmpty {
-                        SectionHeader(title: "Moved forward")
-                        ForEach(Array(adv.enumerated()), id: \.offset) { _, a in
-                            Card {
-                                HStack(alignment: .top, spacing: 12) {
-                                    Image(systemName: icon(a.kind)).font(.title3).foregroundStyle(Theme.accent).frame(width: 28)
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(a.title).font(.headline)
-                                        if !a.detail.isEmpty { Text(a.detail).font(.subheadline).foregroundStyle(.secondary) }
-                                        Text(a.at.ago).font(.caption).foregroundStyle(.tertiary)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    let done = (tasks.value ?? []).filter { !$0.isOpen }.prefix(12)
+                    teamSection
+                    links
+                    let done = Array(threads.filter { !$0.active }.prefix(12))
                     if !done.isEmpty {
-                        SectionHeader(title: "Agent results")
-                        ForEach(Array(done)) { t in NavigationLink { AgentThreadView(threadId: t.id) } label: { TaskCard(t: t) }.buttonStyle(.plain) }
+                        SectionHeader(title: "Finished")
+                        ForEach(done) { th in threadCard(th) }
                     }
                     if let r = runs.value, !r.isEmpty {
                         SectionHeader(title: "Why he acted")
                         ForEach(r.prefix(15)) { run in RunCard(run: run) }
                     }
-                    if tasks.value?.isEmpty == true && today.value?.advanced?.isEmpty != false && runs.value?.isEmpty != false {
-                        EmptyState(symbol: "sparkles", title: "Quiet so far", detail: "Give him a task with + and watch it here.")
-                    }
                 }
-                .padding(.horizontal, 16).padding(.bottom, 30)
+                .padding(.horizontal, 16).padding(.bottom, 32)
             }
-            .navigationTitle("Activity")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    NavigationLink(value: Route.browser) { Image(systemName: "safari") }.accessibilityLabel("Agent browser")
-                }
-                ToolbarItem(placement: .topBarLeading) {
-                    NavigationLink(value: Route.computer) { Image(systemName: "desktopcomputer") }.accessibilityLabel("Jarvis's computer").accessibilityIdentifier("activity.computer")
-                }
-                ToolbarItem(placement: .topBarLeading) {
-                    NavigationLink(value: Route.team) { Image(systemName: "person.3") }.accessibilityLabel("Team").accessibilityIdentifier("activity.team")
-                }
-                ToolbarItem(placement: .topBarLeading) {
-                    NavigationLink(value: Route.work) { Image(systemName: "square.grid.2x2") }.accessibilityLabel("Work").accessibilityIdentifier("activity.work")
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { newTask = true } label: { Image(systemName: "plus") }.accessibilityLabel("New agent task").accessibilityIdentifier("activity.new")
-                }
-                ControlButton(show: $showControl)
-            }
+            .navigationTitle("Agents")
+            .toolbar { ControlButton(show: $showControl) }
             .navigationDestination(for: Route.self) { $0.view }
             .live(every: 8) {
-                async let a: Void = tasks.load(); async let b: Void = today.load(); async let c: Void = runs.load(); async let d: Void = team.load(); async let e: Void = computer.load()
-                _ = await (a, b, c, d, e)
+                async let a: Void = tasks.load(); async let c: Void = runs.load(); async let d: Void = team.load()
+                _ = await (a, c, d)
             }
             .sheet(isPresented: $newTask) { NewTaskSheet().presentationDetents([.medium]) }
         }
     }
 
-    private func icon(_ kind: String) -> String {
-        switch kind {
-        case "email": "envelope.fill"
-        case "agent": "globe"
-        case "research": "magnifyingglass"
-        case "calendar": "calendar"
-        default: "sparkle"
+    private func threadCard(_ th: AgentThread) -> some View {
+        NavigationLink { AgentThreadView(threadId: th.root) } label: { TaskCard(t: th.last) }.buttonStyle(.plain)
+    }
+
+    @ViewBuilder private var teamSection: some View {
+        let teamRuns: [TeamRunSummary] = (team.value ?? []).filter { $0.showInActivity }
+        if !teamRuns.isEmpty {
+            SectionHeader(title: "Team", count: teamRuns.filter { $0.isActive }.count)
+            ForEach(teamRuns) { r in NavigationLink(value: Route.teamRun(r.id)) { TeamRunRow(run: r) }.buttonStyle(.plain) }
         }
+    }
+
+    private var links: some View {
+        Card {
+            link(.team, "person.3", "Research team", "Several agents, sources, one brief").accessibilityIdentifier("agents.team")
+            link(.workspaceTasks, "terminal", "Claude Code on the server", "Coding sessions")
+            link(.codeHandoffs, "arrow.triangle.branch", "Code handoffs")
+            link(.work, "square.grid.2x2", "Sections and specialists")
+            link(.group, "bubble.left.and.bubble.right", "The group", "Everyone in one room")
+            link(.aiChats, "text.bubble", "Claude and ChatGPT", "Plain chats on your accounts")
+        }
+        .padding(.top, 8)
+    }
+
+    private func link(_ r: Route, _ symbol: String, _ title: String, _ detail: String? = nil) -> some View {
+        NavigationLink(value: r) { LinkRow(symbol: symbol, title: title, detail: detail) }.buttonStyle(.plain)
     }
 }
 
 struct TaskCard: View {
     let t: AgentTask
     var body: some View {
-        Card(tint: Theme.statusColor(t.status)) {
+        Card {
             HStack {
                 StatusPill(text: t.statusLabel, color: Theme.statusColor(t.status))
                 if t.status == "Running" { ProgressView().controlSize(.mini) }
@@ -149,6 +128,7 @@ struct RunCard: View {
 
 struct NewTaskSheet: View {
     @State private var text = ""
+    @State private var busy = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -169,10 +149,13 @@ struct NewTaskSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Start") {
                         let t = text.trimmed
-                        Task { await Toaster.shared.run("On it") { try await API.shared.post("/api/agent-tasks", ["instruction": t]) } }
-                        dismiss()
+                        busy = true
+                        Task {
+                            if await Toaster.shared.run("On it", { try await API.shared.post("/api/agent-tasks", ["instruction": t]) }) { dismiss() }
+                            busy = false
+                        }
                     }
-                    .disabled(text.trimmed.isEmpty)
+                    .disabled(text.trimmed.isEmpty || busy)
                 }
             }
         }
@@ -198,7 +181,7 @@ struct TaskLog: View {
         }
         .frame(maxHeight: 260)
         .padding(10)
-        .background(.background.tertiary, in: .rect(cornerRadius: 12))
+        .background(Theme.raised, in: .rect(cornerRadius: 12))
         .live(res, every: 4)
     }
 }
@@ -228,10 +211,10 @@ struct BrowserView: View {
                     Button { Task { await Toaster.shared.run("Thanks: the agent continues") { try await API.shared.post("/api/agent-tasks/\(t.id)/help-done") } } } label: {
                         Text("Done, continue").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.pill)
                 }
                 .padding(14)
-                .background(.background.secondary, in: .rect(cornerRadius: 20, style: .continuous))
+                .background(Theme.surface, in: .rect(cornerRadius: 20, style: .continuous))
             }
             WebContainer(path: "/ai/browser?embed=1")
                 .id(reloadKey)

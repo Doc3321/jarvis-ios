@@ -5,6 +5,7 @@ struct ControlView: View {
     @State private var settings = Resource<OwnerSettings>("/api/settings")
     @State private var quietStart = Date()
     @State private var quietEnd = Date()
+    @State private var quietLoaded = false          // until the saved hours are here, the pickers show nothing to save
     @State private var confirmSignOut = false
     @Environment(\.dismiss) private var dismiss
     var onSignOut: () -> Void
@@ -24,11 +25,13 @@ struct ControlView: View {
                 }
 
                 Section("Quiet hours") {
+                    if !quietLoaded { HStack { Text(settings.error ?? "Loading").foregroundStyle(.secondary); Spacer(); if settings.error == nil { ProgressView() } } } else {
                     DatePicker("From", selection: $quietStart, displayedComponents: .hourAndMinute)
                     DatePicker("Until", selection: $quietEnd, displayedComponents: .hourAndMinute)
                     Button("Save quiet hours") {
                         let b = ["quietStart": Self.hms(quietStart), "quietEnd": Self.hms(quietEnd)]
-                        Task { await Toaster.shared.run("Saved") { try await API.shared.put("/api/settings", b) } }
+                        Task { await Toaster.shared.run("Saved") { try await API.shared.put("/api/settings", b) }; await settings.load() }
+                    }
                     }
                 }
 
@@ -38,26 +41,15 @@ struct ControlView: View {
                     NavigationLink(value: Route.brief) { Label("Project brief", systemImage: "doc.text.magnifyingglass") }
                     NavigationLink(value: Route.alertSettings) { Label("Alerts", systemImage: "bell.badge") }
                     NavigationLink(value: Route.costs) { Label("Costs & savings", systemImage: "dollarsign.circle") }
-                    NavigationLink(value: Route.agent) { Label("Agent tasks", systemImage: "globe") }
-                    NavigationLink(value: Route.browser) { Label("Agent browser", systemImage: "safari") }
-                    NavigationLink(value: Route.alarms) { Label("Mission alarms", systemImage: "alarm") }
-                    NavigationLink(value: Route.minimal) { Label("Minimal phone", systemImage: "iphone.slash") }
                     NavigationLink(value: Route.context) { Label("Phone context (places, health)", systemImage: "location.circle") }
-                    Button { dismiss(); AppRouter.shared.open(.dock) } label: { Label("Dock mode (clap to talk)", systemImage: "hands.clap") }
                 } header: { Text("What he does") }
-
-                Section("Work") {
-                    NavigationLink(value: Route.work) { Label("Sections & agents", systemImage: "square.grid.2x2") }
-                    NavigationLink(value: Route.group) { Label("The group", systemImage: "bubble.left.and.bubble.right") }
-                    NavigationLink(value: Route.uploads) { Label("Uploads", systemImage: "paperclip") }
-                }
 
                 Section("Who he is") {
                     NavigationLink(value: Route.voice) { Label("Voice", systemImage: "waveform") }
                     NavigationLink(value: Route.persona) { Label("Personality", systemImage: "person.crop.circle") }
                     NavigationLink(value: Route.memory) { Label("Memory", systemImage: "brain") }
-                    NavigationLink(value: Route.goals) { Label("Goals", systemImage: "target") }
                     NavigationLink(value: Route.knowledge) { Label("Knowledge", systemImage: "books.vertical") }
+                    NavigationLink(value: Route.uploads) { Label("Uploads", systemImage: "paperclip") }
                 }
 
                 Section("Safety") {
@@ -67,10 +59,6 @@ struct ControlView: View {
 
                 Section("Connections") {
                     NavigationLink(value: Route.apps) { Label("Apps & accounts", systemImage: "app.connected.to.app.below.fill") }
-                    NavigationLink(value: Route.aiChats) { Label("AI chats", systemImage: "bubble.left.and.bubble.right") }
-                    NavigationLink(value: Route.codeHandoffs) { Label("Code handoffs", systemImage: "arrow.triangle.branch") }
-                    NavigationLink(value: Route.team) { Label("Team (CEO + agents)", systemImage: "person.3") }
-                    NavigationLink(value: Route.workspaceTasks) { Label("Workspace tasks", systemImage: "terminal") }
                     NavigationLink(value: Route.calls) { Label("Calls & phone", systemImage: "phone") }
                 }
 
@@ -85,8 +73,8 @@ struct ControlView: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .navigationDestination(for: Route.self) { $0.view }
             .live(settings, every: 60)
-            .onChange(of: settings.value?.quietStart) {
-                if let s = settings.value { quietStart = Self.date(s.quietStart); quietEnd = Self.date(s.quietEnd) }
+            .onChange(of: (settings.value?.quietStart ?? "") + (settings.value?.quietEnd ?? ""), initial: true) {
+                if let s = settings.value { quietStart = Self.date(s.quietStart); quietEnd = Self.date(s.quietEnd); quietLoaded = true }
             }
             .confirmationDialog("Sign out of Jarvis on this iPhone?", isPresented: $confirmSignOut, titleVisibility: .visible) {
                 Button("Sign out", role: .destructive) {
@@ -198,9 +186,9 @@ struct PersonaView: View {
                                 Text(c.reason).font(.subheadline).foregroundStyle(.secondary)
                                 HStack {
                                     Button("Apply") { Task { await Toaster.shared.run("Applied") { try await API.shared.post("/api/personality/changes/\(c.id)/approve") }; await res.load() } }
-                                        .buttonStyle(.glassProminent)
+                                        .buttonStyle(.pill)
                                     Button("Reject") { Task { await Toaster.shared.run("Rejected") { try await API.shared.post("/api/personality/changes/\(c.id)/reject") }; await res.load() } }
-                                        .buttonStyle(.glass)
+                                        .buttonStyle(.quiet)
                                 }
                             }
                         }

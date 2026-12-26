@@ -21,7 +21,7 @@ struct DecisionView: View {
                     let open = d.decision.status == "Pending" || d.decision.status == "Deferred"
                     VStack(alignment: .leading, spacing: 8) {
                         if let dl = d.decision.deadlineUtc { StatusPill(text: "due \(dl.inTime)", color: Theme.urgent) }
-                        Text(d.decision.question).font(.title2.weight(.bold))
+                        Text(d.decision.question).font(.title2.weight(.semibold))
                         if !d.decision.context.isEmpty { Text(d.decision.context).foregroundStyle(.secondary) }
                     }
 
@@ -31,7 +31,7 @@ struct DecisionView: View {
                                 Button { act("Chose: \(o.label)") { try await API.shared.post("/api/decisions/\(id)/answer", ["option": o.key, "clientRequestId": clientId()]) } } label: {
                                     Text(o.label).font(.headline).frame(maxWidth: .infinity).padding(.vertical, 4)
                                 }
-                                .buttonStyle(.glassProminent)
+                                .buttonStyle(.pill)
                                 .controlSize(.large)
                             }
                         }
@@ -41,7 +41,7 @@ struct DecisionView: View {
                                 .lineLimit(1...4)
                                 .textFieldStyle(.roundedBorder)
                             Button("Update the action") { act("Instruction saved; continuing from there") { try await API.shared.post("/api/decisions/\(id)/answer", ["text": custom, "clientRequestId": clientId()]) } }
-                                .buttonStyle(.glass)
+                                .buttonStyle(.quiet)
                                 .disabled(custom.trimmed.isEmpty)
                         }
                         HStack(spacing: 10) {
@@ -49,13 +49,13 @@ struct DecisionView: View {
                                 let until = ISO8601DateFormatter().string(from: Date().addingTimeInterval(3600))
                                 act("Deferred one hour") { try await API.shared.post("/api/decisions/\(id)/defer", ["untilUtc": until]) }
                             }
-                            .buttonStyle(.glass).frame(maxWidth: .infinity)
+                            .buttonStyle(.quiet).frame(maxWidth: .infinity)
                             Button("Could have waited") { act("Next time something like this won't interrupt you") { try await API.shared.post("/api/decisions/\(id)/could-have-waited") } }
-                                .buttonStyle(.glass).frame(maxWidth: .infinity)
+                                .buttonStyle(.quiet).frame(maxWidth: .infinity)
                         }
                         .disabled(busy)
                     } else {
-                        Card(tint: Theme.ok) {
+                        Card {
                             Label("Answered", systemImage: "checkmark.circle.fill").font(.headline).foregroundStyle(Theme.ok)
                             if let a = d.decision.answerText ?? d.decision.answerOption { Text(a) }
                             if let at = d.decision.answeredAt { Text(at.ago).font(.caption).foregroundStyle(.secondary) }
