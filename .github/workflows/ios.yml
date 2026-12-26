@@ -25,54 +25,84 @@ env:
   MIN_IOS_SDK: "27"
 
 jobs:
-  build:
-    name: Build + screenshots (simulator)
+  # The UI tests run in three parts at the same time, each on its own fresh simulator. A stuck test is stopped after
+  # three minutes instead of taking the whole run with it. Any test missing from the list fails the "archive" job.
+  ui:
+    name: UI tests (${{ matrix.part.name }})
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - { name: tabs, tests: "test01_Tabs test02_Decision test05_TalkSend" }
+          - { name: servers, tests: "test07_Servers test07b_AllServers test04_NewTaskAndTyping" }
+          - { name: control, tests: "test03_Control test08_Team test08_AppConnectors" }
     steps:
       - uses: actions/checkout@v4
       - name: Xcode (pinned) + SDK preflight
         run: bash scripts/xcode-preflight.sh
       - name: Generate project
         run: brew install xcodegen >/dev/null && xcodegen generate
-      - name: Pick simulator
+      - name: Pick and start the simulator
         id: sim
         run: |
           UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];c=[x for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")];c.sort(key=lambda x:("Pro" not in x["name"],x["name"]));print(c[0]["udid"])')
-          echo "udid=$UDID" >> "$GITHUB_OUTPUT"; xcrun simctl list devices | grep "$UDID"
-      - name: Build and run UI screenshots
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"; xcrun simctl boot "$UDID" || true
+      - name: Build the app and its tests
         run: |
           mkdir -p build
-          set -o pipefail
-          xcodebuild test -project Jarvis.xcodeproj -scheme Jarvis -destination "id=${{ steps.sim.outputs.udid }}" \
-            -resultBundlePath build/Tests.xcresult -collect-test-diagnostics never -retry-tests-on-failure -test-iterations 2 CODE_SIGNING_ALLOWED=NO JARVIS_TEAM_ID= 2>&1 | tee build/xcodebuild.log | xcbeautify || true
-          grep -E "error:|\*\* TEST|\*\* BUILD" build/xcodebuild.log | tail -40
-          grep -q "\*\* TEST SUCCEEDED \*\*" build/xcodebuild.log
-      - name: Release archive (unsigned, never uploaded) + SDK check
+          xcodebuild build-for-testing -project Jarvis.xcodeproj -scheme Jarvis -destination "id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO JARVIS_TEAM_ID= > build/xcodebuild.log 2>&1 || { grep -E "error:" build/xcodebuild.log | sort -u | head -60; exit 1; }
+      - name: Run the UI tests
+        timeout-minutes: 15
         run: |
-          set -o pipefail
-          xcodebuild archive -project Jarvis.xcodeproj -scheme Jarvis -configuration Release -destination "generic/platform=iOS" \
-            -archivePath build/Check.xcarchive CODE_SIGNING_ALLOWED=NO JARVIS_TEAM_ID= 2>&1 | tee build/archive.log | xcbeautify
-          bash scripts/check-archive-sdk.sh build/Check.xcarchive
+          xcrun simctl bootstatus "${{ steps.sim.outputs.udid }}" -b
+          ONLY=(); for t in ${{ matrix.part.tests }}; do ONLY+=("-only-testing:JarvisUITests/ScreenshotTests/$t"); done
+          xcodebuild test-without-building -project Jarvis.xcodeproj -scheme Jarvis -destination "id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath build/dd -resultBundlePath build/Tests.xcresult -collect-test-diagnostics never "${ONLY[@]}" \
+            -parallel-testing-enabled NO -retry-tests-on-failure -test-iterations 2 \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 180 -maximum-test-execution-time-allowance 180 \
+            CODE_SIGNING_ALLOWED=NO JARVIS_TEAM_ID= > build/tests.log 2>&1 || true
+          grep -E "error:|Test Case .*(passed|failed)|\*\* TEST" build/tests.log | cut -c1-300 | tail -40
+          for t in ${{ matrix.part.tests }}; do grep -qE "Test Case .*$t\]' passed" build/tests.log || { echo "$t did not pass"; exit 1; }; done
       - name: Export screenshots
         if: always()
         run: |
           mkdir -p build/shots
           xcrun xcresulttool export attachments --path build/Tests.xcresult --output-path build/shots >/dev/null 2>&1 || true
-          ls build/shots | head -50
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ios-screenshots
+          name: ios-screenshots-${{ matrix.part.name }}
           path: |
             build/shots
-            build/xcodebuild.log
-            build/archive.log
+            build/*.log
           retention-days: 14
+
+  archive:
+    name: Release archive + SDK check
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every UI test is listed in this workflow
+        run: |
+          for t in $(grep -oE "func test[A-Za-z0-9_]+" JarvisUITests/*.swift | awk '{print $2}'); do grep -qE "tests: .*\b$t\b" .github/workflows/ios.yml || { echo "$t is not run anywhere"; exit 1; }; done
+      - name: Xcode (pinned) + SDK preflight
+        run: bash scripts/xcode-preflight.sh
+      - name: Generate project
+        run: brew install xcodegen >/dev/null && xcodegen generate
+      - name: Release archive (unsigned, never uploaded) + SDK check
+        run: |
+          mkdir -p build
+          xcodebuild archive -project Jarvis.xcodeproj -scheme Jarvis -configuration Release -destination "generic/platform=iOS" \
+            -archivePath build/Check.xcarchive CODE_SIGNING_ALLOWED=NO JARVIS_TEAM_ID= > build/archive.log 2>&1 || { grep -E "error:" build/archive.log | sort -u | head -60; exit 1; }
+          bash scripts/check-archive-sdk.sh build/Check.xcarchive
 
   testflight:
     name: Sign + upload to TestFlight
-    needs: build
+    needs: [ui, archive]
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.testflight }}
     runs-on: xcode-27
     timeout-minutes: 45
