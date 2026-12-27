@@ -317,7 +317,7 @@ struct TeamRunView: View {
                     if let e = d.error { ErrorBanner(text: e) }
                     if let md = d.briefMarkdown {
                         SectionHeader(title: "Brief")
-                        Card { BriefText(markdown: md) }
+                        Card { RichText(text: md, fill: true).textSelection(.enabled) }
                     }
                     SectionHeader(title: "Timeline", count: d.events.count)
                     Card {
@@ -538,35 +538,6 @@ struct WorkerNode: View {
             if open, let s = m.summary { Text(s).font(.footnote).foregroundStyle(.secondary) }
             if open, !earlier.isEmpty { Text("Earlier: " + earlier.map { "round \($0.round) \(TeamText.taskLabel($0.status).lowercased())" }.joined(separator: ", ")).font(.caption2).foregroundStyle(.tertiary) }
         }
-    }
-}
-
-/// The brief's markdown subset (headings, bullets, numbered sources, links, emphasis) as native text; links open in Safari.
-struct BriefText: View {
-    let markdown: String
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach(Array(markdown.components(separatedBy: "\n").enumerated()), id: \.offset) { _, raw in
-                let line = raw.trimmingCharacters(in: .whitespaces)
-                if line.hasPrefix("## ") {
-                    Text(inline(String(line.dropFirst(3)))).font(.headline).padding(.top, 6)
-                } else if line.hasPrefix("# ") {
-                    Text(inline(String(line.dropFirst(2)))).font(.title3.weight(.semibold))
-                } else if line.hasPrefix("- ") {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text("•").foregroundStyle(.secondary)
-                        Text(inline(String(line.dropFirst(2)))).font(.subheadline)
-                    }
-                } else if !line.isEmpty {
-                    Text(inline(line)).font(line.first?.isNumber == true ? Font.footnote : Font.subheadline)
-                }
-            }
-        }
-        .textSelection(.enabled)
-    }
-
-    private func inline(_ s: String) -> AttributedString {
-        (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
     }
 }
 

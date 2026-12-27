@@ -379,37 +379,35 @@ struct SpecialistThreadView: View {
     @State private var approving: String?
     @State private var box = AttachmentBox()
     @State private var outbox: Outbox
+    @Environment(\.scenePhase) private var phase
 
     init(threadId: String) {
         self.threadId = threadId
-        _outbox = State(initialValue: Outbox("thread-\(threadId)"))
+        _outbox = State(initialValue: Outbox.named("thread-\(threadId)"))
     }
 
     private var spec: SpecInfo? { detail?.specialist }
     private var dept: WorkDepartment? { depts.value?.first { $0.key == spec?.departmentKey } }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 10) {
-                    ForEach(detail?.messages ?? []) { m in
-                        MessageBubble(text: m.text, mine: m.role == "owner", media: m.attachments.map { MediaRef(id: $0.id, name: $0.fileName) }, time: m.createdAt, failed: m.role == "error")
-                        if let p = m.proposal { proposalCard(m, p) }
-                    }
-                    ForEach(outbox.items) { o in OutgoingBubble(o: o, retry: { send(o) }, discard: { outbox.remove(o.id) }) }
-                    if outbox.isSending { HStack { TypingDots(); Spacer() } }
-                    if let error { ErrorBanner(text: error) }
-                    Color.clear.frame(height: 1).id("end")
+        let messages = detail?.messages ?? []
+        ChatScroll(last: messages.last?.id, own: outbox.items.count) {
+            LazyVStack(alignment: .leading, spacing: 10) {
+                ForEach(Array(messages.enumerated()), id: \.element.id) { i, m in
+                    if i == 0 || !Calendar.current.isDate(messages[i - 1].createdAt, inSameDayAs: m.createdAt) { DayTitle(date: m.createdAt) }
+                    MessageBubble(text: m.text, mine: m.role == "owner", media: m.attachments.map { MediaRef(id: $0.id, name: $0.fileName) }, time: m.createdAt, failed: m.role == "error")
+                    if let p = m.proposal { proposalCard(m, p) }
                 }
-                .padding(.horizontal, 14).padding(.top, 8)
+                ForEach(outbox.items.filter { !arrived($0) }) { o in OutgoingBubble(o: o, retry: { outbox.retry(o.id) }, discard: { outbox.remove(o.id) }) }
+                if outbox.isSending { HStack { TypingDots(); Spacer() } }
+                if let error { ErrorBanner(text: error) }
             }
-            .defaultScrollAnchor(.bottom)
-            .scrollDismissesKeyboard(.interactively)
-            .onChange(of: detail?.messages.count ?? 0) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Composer(placeholder: "Message \(spec?.name ?? "")", draftKey: "thread-\(threadId)", box: box, disabled: outbox.isSending, onSend: { send($0) })
+            Composer(placeholder: "Message \(spec?.name ?? "")", draftKey: "thread-\(threadId)", box: box, disabled: outbox.isSending, onSend: { outbox.send($0) })
         }
+        .onAppear { outbox.deliver = deliver; outbox.wake() }
+        .onChange(of: phase) { if phase == .active { outbox.wake() } }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .live(every: 6) {
@@ -473,24 +471,18 @@ struct SpecialistThreadView: View {
         }
     }
 
-    private func send(_ o: Outgoing) {
-        outbox.sending(o)
-        Task {
-            do {
-                // An answer can take a few minutes.
-                let _: JSONValue = try await API.shared.postSlow("/api/specialists/threads/\(threadId)/messages", ChatSendBody(o), as: JSONValue.self)
-                await load()
-                outbox.remove(o.id)
-            } catch {
-                await load()
-                // The server may have it although the answer never reached this phone.
-                let files = o.media.map(\.id)
-                let arrived = (detail?.messages ?? []).contains { m in
-                    m.role == "owner" && m.createdAt > o.at.addingTimeInterval(-60) && m.text == o.text && m.attachments.map(\.id) == files
-                }
-                if arrived { outbox.remove(o.id) } else { outbox.failed(o.id, error.localizedDescription) }
-            }
+    /// On the server already, although the answer hasn't reached this phone: shown once.
+    private func arrived(_ o: Outgoing) -> Bool {
+        let files = o.media.map(\.id)
+        return (detail?.messages ?? []).contains { m in
+            m.role == "owner" && m.createdAt > o.at.addingTimeInterval(-60) && m.text == ChatRules.sentText(o.text) && m.attachments.map(\.id) == files
         }
+    }
+
+    private func deliver(_ o: Outgoing) async throws {
+        // An answer can take a few minutes.
+        let _: JSONValue = try await API.shared.postSlow("/api/specialists/threads/\(threadId)/messages", ChatSendBody(o), as: JSONValue.self)
+        await load()
     }
 
     private func approve(_ messageId: String) {
@@ -519,8 +511,7 @@ struct GroupView: View {
     private var shown: GroupRoom? { data?.room == room ? data : nil }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
+        ChatScroll(last: shown?.messages.last?.id, own: pending == nil ? 0 : 1) {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     Picker("Room", selection: $room) {
                         Text("With you").tag("group")
@@ -550,13 +541,9 @@ struct GroupView: View {
                         HStack { TypingDots(); Spacer() }
                     }
                     if listening { Text("Listening at the door…").font(.footnote).foregroundStyle(.secondary) }
-                    Color.clear.frame(height: 1).id("end")
                 }
-                .padding(.horizontal, 14).padding(.top, 8)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .onChange(of: shown?.messages.count ?? 0) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
         }
+        .id(room)
         .safeAreaInset(edge: .bottom) {
             Group {
                 if backroom {

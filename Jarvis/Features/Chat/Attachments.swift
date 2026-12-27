@@ -112,9 +112,12 @@ final class AttachmentBox {
     }
 
     /// A file from Files, the camera or the recorder. Files from outside the app are copied first.
-    func add(file url: URL, name: String? = nil, removeSource: Bool = false) {
-        guard let id = place(name ?? url.lastPathComponent) else { return }
+    /// False when the message is full.
+    @discardableResult
+    func add(file url: URL, name: String? = nil, removeSource: Bool = false) -> Bool {
+        guard let id = place(name ?? url.lastPathComponent) else { return false }
         tasks[id] = Task { await prepare(id, source: url, removeSource: removeSource) }
+        return true
     }
 
     func retry(_ id: String) {
@@ -204,7 +207,7 @@ final class AttachmentBox {
             } catch {
                 if Task.isCancelled { return }
                 let status = (error as? APIError)?.status
-                let worthRetrying = error is URLError || status == 429 || (status ?? 0) >= 500
+                let worthRetrying = error is URLError || status == 0 || status == 429 || (status ?? 0) >= 500
                 if attempt == 4 || !worthRetrying { set(id, .failed(error.localizedDescription)); return }
                 set(id, .uploading(0))
                 try? await Task.sleep(for: .seconds(wait)); wait *= 2

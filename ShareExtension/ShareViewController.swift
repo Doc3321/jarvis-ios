@@ -25,6 +25,7 @@ final class ShareModel {
     var note = ""
     var sending = false
     var error: String?
+    private var id: (text: String, value: String)?      // "Send" again after a failure is the same message
 
     init(context: NSExtensionContext?) { self.context = context }
 
@@ -50,9 +51,11 @@ final class ShareModel {
         error = nil
         let n = note.trimmingCharacters(in: .whitespacesAndNewlines)
         let text = "Shared from my phone:\n\(shared.prefix(6000))" + (n.isEmpty ? "" : "\n\n\(n)")
+        if id?.text != text { id = (text, UUID().uuidString.lowercased()) }
+        let clientMessageId = id!.value
         Task {
             do {
-                try await API.shared.post("/api/messages", ["clientMessageId": UUID().uuidString.lowercased(), "text": text])
+                let _: JSONValue = try await API.shared.postSlow("/api/messages", ["clientMessageId": clientMessageId, "text": text], as: JSONValue.self, timeout: 180)
                 context?.completeRequest(returningItems: nil)
             } catch let e as APIError where e.isUnauthorized {
                 error = "Open Jarvis and sign in first."

@@ -159,7 +159,7 @@ struct Run: Codable, Sendable, Identifiable, Hashable {
     let links: [Link]
 }
 
-struct Message: Codable, Sendable, Identifiable, Hashable {
+struct Message: Codable, Sendable, Identifiable, Hashable, ChatRow {
     let id: String
     let clientMessageId: String
     let role: String

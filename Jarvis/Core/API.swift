@@ -94,25 +94,32 @@ final class API: Sendable {
     @discardableResult
     func send(_ req: URLRequest) async throws -> Data {
         let started = Date()
-        let (data, res) = try await session.data(for: req)
+        let (data, res) = try await reach { try await session.data(for: req) }
         return try check(data, res, started: started)
     }
 
     /// Sends a file from disk (never loaded into memory), reporting progress 0…1.
     func upload(_ req: URLRequest, file: URL, progress: @escaping @Sendable (Double) -> Void) async throws -> Data {
         let started = Date()
-        let (data, res) = try await session.upload(for: req, fromFile: file, delegate: UploadProgress(report: progress))
+        let (data, res) = try await reach { try await session.upload(for: req, fromFile: file, delegate: UploadProgress(report: progress)) }
         return try check(data, res, started: started)
     }
 
     /// Downloads to a file (photos, videos and recordings in the conversation).
     func download(_ path: String, to target: URL) async throws {
         let started = Date()
-        let (tmp, res) = try await session.download(for: request("GET", path))
+        let (tmp, res) = try await reach { try await session.download(for: request("GET", path)) }
         _ = try check(Data(), res, started: started)
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? FileManager.default.removeItem(at: target)
         try FileManager.default.moveItem(at: tmp, to: target)
+    }
+
+    /// No answer at all (offline, restarting, the app was asleep) in words he can use. A cancelled request stays a cancellation.
+    private func reach<T>(_ work: () async throws -> T) async throws -> T {
+        do { return try await work() } catch let e as URLError where e.code != .cancelled {
+            throw APIError(status: 0, code: "offline", message: e.code == .notConnectedToInternet ? "No internet connection." : "Couldn't reach Jarvis. Try again in a moment.")
+        }
     }
 
     /// Requests that left before the latest sign-in may still come back 401: they must not sign the owner out again.
@@ -122,13 +129,13 @@ final class API: Sendable {
         let status = (res as? HTTPURLResponse)?.statusCode ?? 0
         if status == 401 {
             if started.timeIntervalSince1970 > Config.shared.double(forKey: "signedInAt") { NotificationCenter.default.post(name: .jarvisSignedOut, object: nil) }
-            throw APIError(status: 401, code: "unauthorized", message: "Sign-in required")
+            throw APIError(status: 401, code: "unauthorized", message: "Sign in to continue.")
         }
         guard (200..<300).contains(status) else {
             let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
             let code = j?["error"] as? String
             // Some answers put the sentence itself in "error".
-            throw APIError(status: status, code: code ?? "error", message: j?["message"] as? String ?? (code?.contains(" ") == true ? code! : "Error \(status)"))
+            throw APIError(status: status, code: code ?? "error", message: ChatRules.sayError(status, j?["message"] as? String ?? (code?.contains(" ") == true ? code : nil)))
         }
         return data
     }

@@ -110,25 +110,16 @@ struct AIThreadView: View {
     @State private var error: String?
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(spacing: 10) {
-                    if threadId == nil && messages.isEmpty {
-                        EmptyState(symbol: agent == "claude" ? "sparkle" : "circle.hexagongrid", title: agent == "claude" ? "Claude" : "ChatGPT",
-                                   detail: "Your own account, running on your server.")
-                    }
-                    ForEach(messages) { m in MessageBubble(text: m.text, mine: m.role == "owner", time: m.createdAt, failed: m.role == "error") }
-                    if waiting {
-                        HStack { TypingDots(); Spacer() }
-                    }
-                    if let error { ErrorBanner(text: error) }
-                    Color.clear.frame(height: 1).id("end")
+        ChatScroll(last: messages.last?.id, own: waiting ? 1 : 0) {
+            LazyVStack(spacing: 10) {
+                if threadId == nil && messages.isEmpty {
+                    EmptyState(symbol: agent == "claude" ? "sparkle" : "circle.hexagongrid", title: agent == "claude" ? "Claude" : "ChatGPT",
+                               detail: "Your own account, running on your server.")
                 }
-                .padding(.horizontal, 14).padding(.top, 8)
+                ForEach(messages) { m in MessageBubble(text: m.text, mine: m.role == "owner", time: m.createdAt, failed: m.role == "error") }
+                if waiting { HStack { TypingDots(); Spacer() } }
+                if let error { ErrorBanner(text: error) }
             }
-            .defaultScrollAnchor(.bottom)
-            .scrollDismissesKeyboard(.interactively)
-            .onChange(of: messages.count) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             TextBar(placeholder: "Message \(agent == "claude" ? "Claude" : "ChatGPT")", text: $text, disabled: waiting, send: send)

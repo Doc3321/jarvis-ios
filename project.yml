@@ -71,6 +71,7 @@ targets:
       - Widgets
       - Shared
       - Jarvis/Core/API.swift
+      - Jarvis/Core/ChatRules.swift
       - Jarvis/Core/Models.swift
       - Jarvis/Core/Demo.swift
     info:
@@ -96,6 +97,7 @@ targets:
     sources:
       - ShareExtension
       - Jarvis/Core/API.swift
+      - Jarvis/Core/ChatRules.swift
       - Jarvis/Core/Models.swift
       - Jarvis/Core/Demo.swift
     info:
@@ -123,7 +125,7 @@ targets:
   JarvisUITests:
     type: bundle.ui-testing
     platform: iOS
-    sources: [JarvisUITests]
+    sources: [JarvisUITests, Jarvis/Core/ChatRules.swift]
     dependencies:
       - target: Jarvis
     settings:

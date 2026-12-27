@@ -4,47 +4,73 @@ import SwiftUI
 /// Talk: the conversation with Jarvis. Type, send photos, videos and files, hold the mic to send a voice message, or
 /// tap the wave to talk out loud.
 struct TalkView: View {
-    @State private var messages = Resource<[Message]>("/api/messages")
-    @State private var recent: [Message] = []           // answered just now, until the list has them
-    @State private var outbox = Outbox("talk")
+    @State private var log = ChatLog()
+    @State private var outbox = Outbox.named("talk")
     @State private var box = AttachmentBox()
     @State private var voice = VoiceSession()
     @State private var voiceOpen = false
     @State private var looking = false
     @Binding var showControl: Bool
+    @Environment(\.scenePhase) private var phase
 
-    private var all: [Message] {
-        let saved = (messages.value ?? []).sorted { $0.createdAt < $1.createdAt }
+    /// The conversation with a title for each day. A message still being answered shows once, in its place.
+    private enum Row: Identifiable {
+        case day(Date), message(Message, Outgoing?), outgoing(Outgoing)
+        var id: String {
+            switch self {
+            case .day(let d): "day-\(d.timeIntervalSince1970)"
+            case .message(let m, _): m.clientMessageId
+            case .outgoing(let o): o.id
+            }
+        }
+    }
+
+    private var rows: [Row] {
+        var out: [Row] = []
+        var day: Date?
+        func title(_ d: Date) { if day.map({ !Calendar.current.isDate($0, inSameDayAs: d) }) ?? true { out.append(.day(d)); day = d } }
+        let saved = log.messages ?? []
+        let pending = Dictionary(outbox.items.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for m in saved { title(m.createdAt); out.append(.message(m, pending[m.clientMessageId])) }
         let ids = Set(saved.map(\.clientMessageId))
-        return saved + recent.filter { !ids.contains($0.clientMessageId) }
+        for o in outbox.items where !ids.contains(o.id) { title(o.at); out.append(.outgoing(o)) }
+        return out
     }
 
     var body: some View {
         NavigationStack {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 12) {
-                        if let e = messages.error, messages.value == nil { ErrorBanner(text: e) }
-                        if messages.value?.isEmpty == true && recent.isEmpty && outbox.items.isEmpty {
-                            EmptyState(symbol: "bubble.left.and.text.bubble.right", title: "Say anything", detail: "Type, send a photo, or hold the mic.")
-                        }
-                        ForEach(all) { m in
-                            MessageBubble(text: m.text, mine: m.isOwner, media: m.media, time: m.createdAt, voice: m.channel == "voice")
-                        }
-                        ForEach(outbox.items) { o in OutgoingBubble(o: o, retry: { send(o) }, discard: { outbox.remove(o.id) }) }
-                        if outbox.isSending { TypingDots().frame(maxWidth: .infinity, alignment: .leading) }
-                        Color.clear.frame(height: 1).id("bottom")
+            let rows = rows
+            ChatScroll(last: rows.last?.id, own: outbox.items.count, keepPlace: log.loadingEarlier) {
+                LazyVStack(spacing: 12) {
+                    if log.messages == nil {
+                        if let e = log.error { ErrorBanner(text: e) } else { ProgressView().padding(40) }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
+                    if log.hasMore {
+                        Button(log.loadingEarlier ? "Loading…" : "Earlier messages") { Task { await log.earlier() } }
+                            .buttonStyle(.quiet).disabled(log.loadingEarlier).accessibilityIdentifier("chat.earlier")
+                    }
+                    if log.messages?.isEmpty == true && outbox.items.isEmpty {
+                        EmptyState(symbol: "bubble.left.and.text.bubble.right", title: "Say anything", detail: "Type, send a photo, or hold the mic.")
+                    }
+                    ForEach(rows) { row in
+                        switch row {
+                        case .day(let d): DayTitle(date: d)
+                        case .message(let m, let pending):
+                            if let r = ChatRules.report(m) { ReportRow(report: r) } else {
+                                VStack(spacing: 4) {
+                                    MessageBubble(text: m.text, mine: m.isOwner, media: m.media, time: m.createdAt, voice: m.channel == "voice")
+                                    if let pending { state(pending) }
+                                }
+                            }
+                        case .outgoing(let o): OutgoingBubble(o: o, retry: { outbox.retry(o.id) }, discard: { outbox.remove(o.id) })
+                        }
+                    }
+                    if outbox.isSending { TypingDots().frame(maxWidth: .infinity, alignment: .leading) }
                 }
-                .scrollDismissesKeyboard(.interactively)
-                .defaultScrollAnchor(.bottom)
-                .onChange(of: all.count + outbox.items.count) { withAnimation(.snappy) { proxy.scrollTo("bottom", anchor: .bottom) } }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 Composer(placeholder: "Message Jarvis", draftKey: "talk", box: box,
-                         onTalk: { voiceOpen = true; Task { await voice.startConversation() } }, onSend: { send($0) })
+                         onTalk: { voiceOpen = true; Task { await voice.startConversation() } }, onSend: { outbox.send($0) })
             }
             .navigationTitle("Talk")
             .navigationBarTitleDisplayMode(.inline)
@@ -55,6 +81,8 @@ struct TalkView: View {
                 ControlButton(show: $showControl)
             }
             .sheet(isPresented: $looking) { LookView() }
+            .onAppear { outbox.deliver = deliver; outbox.wake() }
+            .onChange(of: phase) { if phase == .active { outbox.wake() } }
             .live(every: 12) { await load() }
             .sheet(isPresented: $voiceOpen, onDismiss: { voice.cancel(); Task { await load() } }) {
                 VoiceSheet(voice: voice)
@@ -64,27 +92,18 @@ struct TalkView: View {
         }
     }
 
+    private func state(_ o: Outgoing) -> some View { SendState(o: o, retry: { outbox.retry(o.id) }, discard: { outbox.remove(o.id) }) }
+
     private func load() async {
-        await messages.load()
+        await log.load()
         // Answered on the server even if this phone never heard back.
-        let ids = Set((messages.value ?? []).map(\.clientMessageId))
-        outbox.remove(ids: ids)
-        recent.removeAll { ids.contains($0.clientMessageId) }
+        outbox.remove(ids: ChatRules.answered(log.messages ?? []))
     }
 
-    private func send(_ o: Outgoing) {
-        outbox.sending(o)
-        Task {
-            do {
-                // Reading a photo or a video can take Jarvis a few minutes.
-                let r: ChatResult = try await API.shared.postSlow("/api/messages", ChatSendBody(o), as: ChatResult.self, timeout: 300)
-                outbox.remove(o.id)
-                recent.append(r.owner); recent.append(r.jarvis)
-                await load()
-            } catch {
-                outbox.failed(o.id, error.localizedDescription)
-            }
-        }
+    private func deliver(_ o: Outgoing) async throws {
+        // Reading a photo or a video can take Jarvis a few minutes.
+        let r: ChatResult = try await API.shared.postSlow("/api/messages", ChatSendBody(o), as: ChatResult.self, timeout: 300)
+        log.add([r.owner, r.jarvis])
     }
 }
 

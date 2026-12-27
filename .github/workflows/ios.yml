@@ -29,7 +29,7 @@ env:
   MIN_IOS_SDK: "27"
 
 jobs:
-  # The UI tests run in three parts at the same time, each on its own fresh simulator. A stuck test is stopped after
+  # The UI tests run in four parts at the same time, each on its own fresh simulator. A stuck test is stopped after
   # five minutes instead of taking the whole run with it. Any test missing from the list fails the "archive" job.
   ui:
     name: UI tests (${{ matrix.part.name }})
@@ -42,6 +42,7 @@ jobs:
         part:
           - { name: tabs, tests: "test01_Tabs test02_Decision test05_TalkSend" }
           - { name: servers, tests: "test07_Servers test07b_AllServers test04_NewTaskAndTyping" }
+          - { name: chat, tests: "test09_ChatRules test09b_ChatReading test09c_ChatRestart test09d_ChatReports" }
           - { name: control, tests: "test03_Control test08_Team test08_AppConnectors" }
     steps:
       - uses: actions/checkout@v4
