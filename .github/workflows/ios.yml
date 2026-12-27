@@ -129,13 +129,15 @@ jobs:
         run: python3 scripts/asc-certs.py snapshot build-certs.json || true
       - name: Generate project
         run: brew install xcodegen >/dev/null && xcodegen generate
-      - name: Archive (signed, automatic signing via API key)
+      - name: Archive (signed at export)
         run: |
           set -o pipefail
+          # Archived without a development certificate (every runner made a new one until the account ran out of slots);
+          # the export below signs for distribution with Apple's cloud certificate.
           xcodebuild archive -project Jarvis.xcodeproj -scheme Jarvis -configuration Release -destination "generic/platform=iOS" \
-            -archivePath build/Jarvis.xcarchive -allowProvisioningUpdates \
-            -authenticationKeyPath ~/private_keys/AuthKey_${ASC_KEY_ID}.p8 -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            -archivePath build/Jarvis.xcarchive CODE_SIGNING_ALLOWED=NO \
             JARVIS_TEAM_ID="$APPLE_TEAM_ID" JARVIS_HOST="$JARVIS_HOST" CURRENT_PROJECT_VERSION="${{ github.run_number }}" | xcbeautify
+          bash scripts/adhoc-entitlements.sh build/Jarvis.xcarchive
       - name: Check the archived app's SDK
         run: bash scripts/check-archive-sdk.sh build/Jarvis.xcarchive
       - name: Upload to TestFlight

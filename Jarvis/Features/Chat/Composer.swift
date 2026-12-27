@@ -323,6 +323,14 @@ struct MediaView: View {
                     .task(id: ref) { await fetch() }
             case .video:
                 tile { Image(systemName: "play.fill").font(.title).foregroundStyle(Theme.text) }
+            case .file:
+                tile {
+                    VStack(spacing: 8) {
+                        Image(systemName: "doc.text").font(.title).foregroundStyle(Theme.text)
+                        Text(ref.name).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2).multilineTextAlignment(.center)
+                    }
+                    .padding(12)
+                }
             }
         }
         .quickLookPreview($preview)
@@ -340,7 +348,7 @@ struct MediaView: View {
         .contentShape(.rect)
         .onTapGesture { Task { await fetch(); preview = local } }
         .accessibilityElement()
-        .accessibilityLabel(ref.kind == .image ? "Photo" : "Video")
+        .accessibilityLabel(ref.kind == .image ? "Photo" : ref.kind == .file ? "Document, \(ref.name)" : "Video")
         .accessibilityAddTraits(.isButton)
     }
 

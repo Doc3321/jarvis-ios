@@ -7,13 +7,17 @@ import UniformTypeIdentifiers
 
 /// A file on a message: "media:<id>" on the server, plus its name (the name's extension says what it is).
 struct MediaRef: Codable, Sendable, Hashable, Identifiable {
-    enum Kind: Sendable { case image, video, audio }
+    enum Kind: Sendable { case image, video, audio, file }
     let id: String
     let name: String
 
     var kind: Kind {
         guard let t = UTType(filenameExtension: (name as NSString).pathExtension) else { return .image }
-        return t.conforms(to: .audio) ? .audio : t.conforms(to: .movie) ? .video : .image
+        return t.conforms(to: .audio) ? .audio : t.conforms(to: .movie) ? .video : t.conforms(to: .image) ? .image : .file
+    }
+
+    var symbol: String {
+        switch kind { case .audio: "waveform"; case .video: "video"; case .image: "photo"; case .file: "doc.text" }
     }
 }
 
@@ -169,12 +173,13 @@ final class AttachmentBox {
             return
         }
         items[i].file = target
-        items[i].mime = photo ? "image/jpeg" : Self.mime(type)
+        items[i].mime = photo ? "image/jpeg" : Self.mime(type, ext: ext)
         if photo || removeSource { items[i].name = ((items[i].name as NSString).deletingPathExtension) + "." + ext }
         await upload(id)
     }
 
-    private static func mime(_ t: UTType) -> String {
+    private static func mime(_ t: UTType, ext: String) -> String {
+        if ext == "md" || ext == "markdown" { return "text/markdown" }
         if t.conforms(to: .mpeg4Audio) || t.preferredMIMEType == "audio/x-m4a" { return "audio/mp4" }
         return t.preferredMIMEType ?? "application/octet-stream"
     }
@@ -237,6 +242,9 @@ struct AttachPickers: ViewModifier {
 
     private func on(_ s: AttachSource) -> Binding<Bool> { Binding(get: { source == s }, set: { if !$0 && source == s { source = nil } }) }
 
+    /// What the server reads as text (Media.cs).
+    private static let documents: [UTType] = [.pdf, .plainText, .commaSeparatedText, .json] + ["md", "docx", "pptx", "xlsx"].compactMap { UTType(filenameExtension: $0) }
+
     func body(content: Content) -> some View {
         content
             .photosPicker(isPresented: on(.photos), selection: $picked, maxSelectionCount: AttachmentBox.limit, matching: .any(of: [.images, .videos]), preferredItemEncoding: .compatible)
@@ -245,7 +253,7 @@ struct AttachPickers: ViewModifier {
                 picked = []
                 for i in new { box.add(photo: i) }
             }
-            .fileImporter(isPresented: on(.files), allowedContentTypes: [.audio, .movie, .image], allowsMultipleSelection: true) { result in
+            .fileImporter(isPresented: on(.files), allowedContentTypes: [.audio, .movie, .image] + Self.documents, allowsMultipleSelection: true) { result in
                 if case .success(let urls) = result { for u in urls { box.add(file: u) } }
             }
             .fullScreenCover(isPresented: on(.camera)) {
@@ -336,7 +344,7 @@ private struct AttachmentChip: View {
     var body: some View {
         ZStack {
             if let f = item.file, MediaRef(id: item.id, name: item.name).kind == .image { FileThumbnail(url: f) }
-            else { Image(systemName: MediaRef(id: item.id, name: item.name).kind == .audio ? "waveform" : "video").foregroundStyle(Theme.muted) }
+            else { Image(systemName: MediaRef(id: item.id, name: item.name).symbol).foregroundStyle(Theme.muted) }
             switch item.progress {
             case .preparing: ProgressView()
             case .uploading(let p): ProgressView(value: p).progressViewStyle(.circular).tint(.white)
