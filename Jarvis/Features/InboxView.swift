@@ -247,6 +247,7 @@ struct InboxCard: View {
 /// Every in-app destination, so any screen can push any other.
 enum Route: Hashable {
     case decision(String)
+    case aboutYou
     case browser
     case computer
     case agent
@@ -293,6 +294,7 @@ enum Route: Hashable {
         case .aiChats: AIChatsView()
         case .goals: GoalsListView()
         case .knowledge: KnowledgeView()
+        case .aboutYou: AboutYouView()
         case .actionsHistory: ActionHistoryView()
         case .apps: AppsView()
         case .codeHandoffs: CodeHandoffsView()

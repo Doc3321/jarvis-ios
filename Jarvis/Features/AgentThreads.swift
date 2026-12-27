@@ -8,6 +8,12 @@ struct AgentThread: Identifiable, Hashable {
     var last: AgentTask { items[items.count - 1] }
     var title: String { items[0].title }
     var active: Bool { items.contains { $0.isOpen } }
+    enum Stage { case waiting, working, queued }
+    /// Of an open conversation: what needs the owner comes first, and a queued task isn't work yet.
+    var stage: Stage {
+        if items.contains(where: { $0.status == "WaitingOwner" || $0.status == "WaitingApproval" }) { return .waiting }
+        return items.contains { $0.status == "Running" } ? .working : .queued
+    }
 
     static func build(_ tasks: [AgentTask]) -> [AgentThread] {
         let byId = Dictionary(tasks.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })

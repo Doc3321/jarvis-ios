@@ -51,6 +51,7 @@ struct ControlView: View {
                 Section("Who he is") {
                     NavigationLink(value: Route.voice) { Label("Voice", systemImage: "waveform") }
                     NavigationLink(value: Route.persona) { Label("Personality", systemImage: "person.crop.circle") }
+                    NavigationLink(value: Route.aboutYou) { Label("What Jarvis knows about you", systemImage: "person.text.rectangle") }
                     NavigationLink(value: Route.memory) { Label("Memory", systemImage: "brain") }
                     NavigationLink(value: Route.knowledge) { Label("Knowledge", systemImage: "books.vertical") }
                     NavigationLink(value: Route.uploads) { Label("Uploads", systemImage: "paperclip") }

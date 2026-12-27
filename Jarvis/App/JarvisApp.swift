@@ -78,8 +78,8 @@ struct RootView: View {
                 }
             }
         }
-        .sheet(isPresented: Binding(get: { signedIn && router.destination == .browser }, set: { if !$0 { router.destination = nil } })) {
-            NavigationStack { BrowserView().toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { router.destination = nil } } } }
+        .fullScreenCover(isPresented: Binding(get: { signedIn && router.destination == .browser }, set: { if !$0 { router.destination = nil } })) {
+            BrowserView()
         }
         .sheet(isPresented: Binding(get: { signedIn && router.destination == .computer }, set: { if !$0 { router.destination = nil } })) {
             NavigationStack { ComputerView().toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { router.destination = nil } } } }

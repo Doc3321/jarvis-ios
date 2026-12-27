@@ -22,6 +22,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, PKPushRegistryDelegate
         return true
     }
 
+    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        Orientation.allowed
+    }
+
     func pushRegistry(_ registry: PKPushRegistry, didUpdate pushCredentials: PKPushCredentials, for type: PKPushType) {
         let token = pushCredentials.token.map { String(format: "%02x", $0) }.joined()
         // Kept on the phone and posted now if signed in, and again right after every sign-in.

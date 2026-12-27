@@ -22,10 +22,9 @@ struct AgentsView: View {
                     Button { newTask = true } label: { Text("New task").frame(maxWidth: .infinity) }
                         .buttonStyle(.pill).controlSize(.large)
                         .accessibilityIdentifier("agents.new")
-                    if !open.isEmpty {
-                        SectionHeader(title: "Working on", count: open.count)
-                        ForEach(open) { th in threadCard(th) }
-                    }
+                    openSection("Waiting for you", open.filter { $0.stage == .waiting })
+                    openSection("Working", open.filter { $0.stage == .working })
+                    openSection("Queued", open.filter { $0.stage == .queued })
                     teamSection
                     links
                     let done = Array(threads.filter { !$0.active }.prefix(12))
@@ -48,6 +47,13 @@ struct AgentsView: View {
                 _ = await (a, c, d)
             }
             .sheet(isPresented: $newTask) { NewTaskSheet().presentationDetents([.medium]) }
+        }
+    }
+
+    @ViewBuilder private func openSection(_ title: String, _ list: [AgentThread]) -> some View {
+        if !list.isEmpty {
+            SectionHeader(title: title, count: list.count)
+            ForEach(list) { th in threadCard(th) }
         }
     }
 
@@ -187,63 +193,56 @@ struct TaskLog: View {
     }
 }
 
-/// The agent's own Chromium on the server, live (noVNC page). The owner signs in or solves a CAPTCHA here himself.
+/// The agent's own Chromium on the server, live (the web page /ai/browser, docs/TAKE_CONTROL.md). The owner signs in or solves a CAPTCHA here himself.
 /// The agent's own Chromium on the server. Native around a live view: status, "Jarvis needs you" cards and Restart are
-/// native; only the live screen (the remote browser's video stream, with Take over / keyboard) is the streamed page.
+/// native; only the live screen (the remote browser's video stream, with Take control and the keyboard) is the streamed page.
 struct BrowserView: View {
-    @State private var tasks = Resource<[AgentTask]>("/api/agent-tasks")
-    @State private var status = Resource<JSONValue>("/api/workspace/browser")
+    @Environment(\.dismiss) private var dismiss
+    @State private var ready = false
     @State private var reloadKey = 0
 
-    private var needsYou: [AgentTask] { (tasks.value ?? []).filter { $0.status == "WaitingOwner" && $0.help != nil } }
-    private var stateText: String {
-        if status.value?["switchedOff"] == .bool(true) { return "Switched off in Mission Control" }
-        return status.value?["browser"]?["state"]?.string.map { $0.capitalized } ?? "Connecting…"
+    // The page draws everything, in the shape of this phone: tabs, address, take control, what Jarvis asked and the X.
+    var body: some View {
+        WebContainer(path: "/ai/browser?embed=1", onClose: { dismiss() }, onReady: { ready = $0 })
+            .id(reloadKey)
+            .ignoresSafeArea()
+            .background(Color.black.ignoresSafeArea())
+            .overlay(alignment: .top) { if !ready { wayOut } }
+            .toolbar(.hidden, for: .navigationBar, .tabBar)
+            .onAppear { Orientation.allow(.allButUpsideDown) }
+            .onDisappear { Orientation.allow(.portrait) }
     }
 
-    var body: some View {
-        VStack(spacing: 10) {
-            ForEach(needsYou) { t in
-                VStack(alignment: .leading, spacing: 8) {
-                    Label("Jarvis needs you", systemImage: "hand.raised.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.waiting)
-                    Text(t.help ?? "").font(.subheadline.weight(.semibold))
-                    Text("Tap Take over in the live view, do it yourself, then continue. Jarvis never types passwords or solves CAPTCHAs.")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Button { Task { await Toaster.shared.run("Thanks: the agent continues") { try await API.shared.post("/api/agent-tasks/\(t.id)/help-done") } } } label: {
-                        Text("Done, continue").frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.pill)
-                }
-                .padding(14)
-                .background(Theme.surface, in: .rect(cornerRadius: 20, style: .continuous))
-            }
-            WebContainer(path: "/ai/browser?embed=1")
-                .id(reloadKey)
-                .clipShape(.rect(cornerRadius: 18, style: .continuous))
+    /// Until the page is there, and when it can't be reached.
+    private var wayOut: some View {
+        HStack {
+            Button { dismiss() } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
+                .accessibilityLabel("Close")
+                .accessibilityIdentifier("browser.close")
+            Spacer()
+            Button { reloadKey += 1 } label: { Image(systemName: "arrow.clockwise").frame(width: 44, height: 44) }
+                .accessibilityLabel("Try again")
         }
-        .padding(.horizontal, 10)
-        .padding(.bottom, 6)
-        .navigationTitle("Agent browser")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                VStack(spacing: 0) {
-                    Text("Agent browser").font(.headline)
-                    Text(stateText).font(.caption2).foregroundStyle(.secondary)
-                }
+        .font(.body.weight(.semibold))
+        .foregroundStyle(.white)
+        .padding(.horizontal, 8)
+    }
+}
+
+/// The app is upright everywhere except on the live browser.
+@MainActor enum Orientation {
+    static private(set) var allowed: UIInterfaceOrientationMask = .portrait
+
+    static func allow(_ mask: UIInterfaceOrientationMask) {
+        guard allowed != mask else { return }
+        allowed = mask
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows {
+                var top = window.rootViewController
+                while let next = top?.presentedViewController { top = next }
+                top?.setNeedsUpdateOfSupportedInterfaceOrientations()
             }
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button { reloadKey += 1 } label: { Label("Reconnect the live view", systemImage: "arrow.clockwise") }
-                    Button(role: .destructive) {
-                        Task { await Toaster.shared.run("Restarting the browser") { try await API.shared.post("/api/workspace/browser/restart") }; reloadKey += 1 }
-                    } label: { Label("Restart the browser", systemImage: "power") }
-                } label: { Image(systemName: "ellipsis.circle") }
-            }
-        }
-        .live(every: 4) {
-            async let a: Void = tasks.load(); async let b: Void = status.load()
-            _ = await (a, b)
+            if mask == .portrait { scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) { _ in } }
         }
     }
 }
