@@ -117,9 +117,10 @@ enum ChatRules {
         let first = parts.first ?? "", rest = parts.count > 1 ? parts[1] : ""
         if isAgent {
             let verdicts: [(String, ChatReport.State)] = [("Couldn't finish: ", .failed), ("Cancelled: ", .stopped), ("Done: ", .done)]
-            let v = verdicts.first { first.hasPrefix($0.0) }
+            // Since 27 Dec 2026 Jarvis says the result himself, in a sentence with a link to the full report.
+            guard let v = verdicts.first(where: { first.hasPrefix($0.0) }) else { return nil }
             let gaveUp = rest.range(of: unfinished, options: .regularExpression) != nil
-            return ChatReport(id: m.id, title: plain(v.map { String(first.dropFirst($0.0.count)) } ?? first), state: gaveUp ? .failed : v?.1 ?? .note, body: withoutMarker(rest), agentId: agentId, at: m.createdAt)
+            return ChatReport(id: m.id, title: plain(String(first.dropFirst(v.0.count))), state: gaveUp ? .failed : v.1, body: withoutMarker(rest), agentId: agentId, at: m.createdAt)
         }
         // A routine starts with its name on its own line; a brief starts with its first sentence, which stays in the text.
         let named = !rest.isEmpty && first.count <= 80 && !(first.last.map { ".!?:".contains($0) } ?? true)

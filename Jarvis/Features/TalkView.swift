@@ -59,6 +59,11 @@ struct TalkView: View {
                             if let r = ChatRules.report(m) { ReportRow(report: r) } else {
                                 VStack(spacing: 4) {
                                     MessageBubble(text: m.text, mine: m.isOwner, media: m.media, time: m.createdAt, voice: m.channel == "voice")
+                                    ForEach(m.isOwner ? [] : ChatRules.links(m.linksJson).filter { $0.ref.hasPrefix("agent:") }, id: \.ref) { l in
+                                        NavigationLink { AgentThreadView(threadId: String(l.ref.dropFirst(6))) } label: { Text(l.label) }
+                                            .buttonStyle(.quiet).frame(maxWidth: .infinity, alignment: .leading)
+                                            .accessibilityIdentifier("chat.fullReport")
+                                    }
                                     if let pending { state(pending) }
                                 }
                             }

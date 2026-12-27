@@ -36,6 +36,7 @@ extension ScreenshotTests {
         XCTAssertEqual(done?.title, "Check the shop"); XCTAssertEqual(done?.state, .done); XCTAssertEqual(done?.agentId, "77"); XCTAssertEqual(done?.body, "All good.")
         let late = ChatRules.report(Row(id: "1", text: "Done: Sign in\n\nI waited.\n\n**COULD_NOT_FINISH**\n\nNo access.", channel: "brief", linksJson: link))
         XCTAssertEqual(late?.state, .failed, "unfinished work never says done"); XCTAssertEqual(late?.body.contains("COULD_NOT"), false)
+        XCTAssertNil(ChatRules.report(Row(id: "1", text: "The shop page works on a phone, sir.", channel: "brief", linksJson: link)), "his own words are a message")
         XCTAssertNil(ChatRules.report(Row(id: "1", text: "Quiet day, sir.", channel: "brief")))
         XCTAssertNil(ChatRules.report(Row(id: "1", text: String(repeating: "x ", count: 400))))
         XCTAssertEqual(ChatRules.links("{broken"), [])

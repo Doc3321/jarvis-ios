@@ -145,6 +145,7 @@ enum DemoData {
         add("s3", "jarvis", "Done: Check the **demo shop** page\n\nThe page works on a phone.\n\n## What I checked\n- The form sends\n- The menu opens\n\n| Page | State |\n|---|---|\n| Home | fine |\n| Prices | slow |\n\n" + String(repeating: "More detail about the page and how it was tested. ", count: 30), 90, channel: "brief", links: #"[{"label":"Open the conversation with the agent","ref":"agent:t3"}]"#, cid: "agent:t3:report")
         add("s4", "jarvis", "Done: Sign in to the demo account\n\nI waited for the code.\n\nCOULD_NOT_FINISH\n\nNo code arrived.", 80, channel: "brief", links: #"[{"label":"Open","ref":"agent:t1"}]"#, cid: "agent:t1:report")
         add("s5", "jarvis", "Quiet morning, sir. Nothing needs you before noon.\n\n" + String(repeating: "There is one meeting later and the demo project moved forward. ", count: 14), 60, channel: "brief", cid: "morning:1")
+        add("s5b", "jarvis", "Last night's game went to the home team, sir. Nothing for you to do.", 45, channel: "brief", links: #"[{"label":"Full report","ref":"agent:t3"}]"#, cid: "agent:t3b:report")
         add("s6", "owner", "Thanks", 30)
         add("s7", "jarvis", "Any time, sir.", 29, links: "{broken")
         if let q = query, let before = q.split(separator: "=").last.flatMap({ API.parseDate(String($0)) }) {
