@@ -5,7 +5,7 @@ import XCTest
 final class ScreenshotTests: XCTestCase {
     override func setUp() { continueAfterFailure = true }
 
-    private func launch(tab: String = "inbox", control: Bool = false, extra: [String] = []) -> XCUIApplication {
+    func launch(tab: String = "inbox", control: Bool = false, extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-demo"] + extra
         app.launchEnvironment["JARVIS_TAB"] = tab
@@ -14,7 +14,7 @@ final class ScreenshotTests: XCTestCase {
         return app
     }
 
-    private func shot(_ app: XCUIApplication, _ name: String) {
+    func shot(_ app: XCUIApplication, _ name: String) {
         let a = XCTAttachment(screenshot: app.screenshot())
         a.name = name
         a.lifetime = .keepAlways

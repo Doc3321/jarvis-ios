@@ -11,6 +11,7 @@ struct LookView: View {
     @State private var reply: String?
     @State private var busy = false
     @State private var error: String?
+    @State private var asked: (text: String, id: String)?     // asking the same again after a failure is the same message
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -37,7 +38,7 @@ struct LookView: View {
 
                 if let error { Section { ErrorBanner(text: error) } }
                 if let reply {
-                    Section("Jarvis") { Text(reply).textSelection(.enabled) }
+                    Section("Jarvis") { RichText(text: reply, fill: true).copyable(reply) }
                 }
             }
             .navigationTitle("Look")
@@ -57,10 +58,13 @@ struct LookView: View {
         busy = true; error = nil
         let q = question.trimmed.isEmpty ? "What is this, and is there anything I should do about it?" : question.trimmed
         let msg = "I'm looking at something (text read from a photo on my phone):\n\"\"\"\n\(text.prefix(6000))\n\"\"\"\n\(q)"
+        let id = asked?.text == msg ? asked!.id : clientId()
+        asked = (msg, id)
         Task {
             do {
-                let r: ChatResult = try await API.shared.post("/api/messages", ["clientMessageId": clientId(), "text": msg], as: ChatResult.self)
+                let r: ChatResult = try await API.shared.postSlow("/api/messages", ["clientMessageId": id, "text": msg], as: ChatResult.self, timeout: 300)
                 reply = r.jarvis.text
+                asked = nil
             } catch { self.error = error.localizedDescription }
             busy = false
         }

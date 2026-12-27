@@ -69,11 +69,11 @@ struct LoginView: View {
                 password = ""
                 API.shared.signedInNow()
                 onSignedIn()
+            } catch let e as APIError where e.status == 0 {
+                error = "Can't reach \(Config.baseURL.host ?? "the server"). \(e.message)"
+                withAnimation { askServer = true }
             } catch let e as APIError {
                 error = e.status == 401 || e.status == 400 ? "Wrong password." : e.status == 429 ? "Too many tries. Wait a minute." : e.message
-            } catch let e as URLError {
-                error = "Can't reach \(Config.baseURL.host ?? "the server"): \(e.localizedDescription)"
-                withAnimation { askServer = true }
             } catch {
                 self.error = error.localizedDescription
             }

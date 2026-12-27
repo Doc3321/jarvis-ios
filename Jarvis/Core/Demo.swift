@@ -17,6 +17,13 @@ final class DemoURLProtocol: URLProtocol, @unchecked Sendable {
             client?.urlProtocolDidFinishLoading(self)
             return
         }
+        if method == "POST", path == "/api/messages", DemoData.restarting() {
+            let res = HTTPURLResponse(url: request.url!, statusCode: 502, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "text/html"])!
+            client?.urlProtocol(self, didReceive: res, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data("<html><h1>502 Bad Gateway</h1></html>".utf8))
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
         let body = DemoData.response(method: method, path: path, query: request.url?.query)
         let res = HTTPURLResponse(url: request.url!, statusCode: body == nil ? 404 : 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
         client?.urlProtocol(self, didReceive: res, cacheStoragePolicy: .notAllowed)
@@ -57,7 +64,7 @@ enum DemoData {
         case "/api/actions": return actions
         case "/api/asks": return "[]"
         case "/api/activity": return activity
-        case "/api/messages": return messages
+        case "/api/messages": return longChat ? chat(query) : messages
         case "/api/goals": return goals
         case "/api/routines": return routines
         case "/api/autonomy": return autonomy
@@ -106,6 +113,50 @@ enum DemoData {
     static var activity: String { """
     [{"id":"r1","createdAt":"\(iso(30))","trigger":"email.received","whatHappened":"Sam sent the contract","whyConnected":"The partnership is an active goal","actionChosen":"Ask you before replying","whatItDid":"Drafted two replies","isFixture":true,"checks":[{"name":"deadline","passed":true,"detail":"today 17:00"}],"links":[]}]
     """ }
+
+    // Launch arguments for the chat tests: a long conversation with reports and Hebrew, and a server that restarts.
+    static let longChat = ProcessInfo.processInfo.arguments.contains("-chat-long")
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var refusals = ProcessInfo.processInfo.arguments.contains("-chat-restart") ? 2 : 0
+    nonisolated(unsafe) private static var loads = 0
+
+    static func restarting() -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard refusals > 0 else { return false }
+        refusals -= 1
+        return true
+    }
+
+    private static let started = Date()
+    private struct Row: Encodable { let id, clientMessageId, role, text, channel, linksJson, createdAt: String }
+
+    static func chat(_ query: String?) -> String {
+        let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        var rows: [Row] = []
+        func add(_ id: String, _ role: String, _ text: String, _ minutesAgo: Double, channel: String = "app", links: String = "[]", cid: String? = nil) {
+            rows.append(Row(id: id, clientMessageId: cid ?? id, role: role, text: text, channel: channel, linksJson: links, createdAt: f.string(from: started.addingTimeInterval(-minutesAgo * 60))))
+        }
+        for i in 1...40 {
+            add(String(format: "q%03d", i), "owner", "Old question \(i)", 7000 - Double(i) * 40)
+            add(String(format: "r%03d", i), "jarvis", "Old answer \(i). All in order.", 6999 - Double(i) * 40)
+        }
+        add("s1", "owner", "מה המצב עם השרתים? ותבדוק גם את ה-landing page של demo", 1500)
+        add("s2", "jarvis", "**Three servers are up**, sir.\n\n1. `web-1` is fine\n2. `db-1` has 71% disk used\n3. [Status page](https://example.com/status)\n\nהכל תקין כרגע, רק ה-disk של db-1 מתמלא.", 1499)
+        add("s3", "jarvis", "Done: Check the **demo shop** page\n\nThe page works on a phone.\n\n## What I checked\n- The form sends\n- The menu opens\n\n| Page | State |\n|---|---|\n| Home | fine |\n| Prices | slow |\n\n" + String(repeating: "More detail about the page and how it was tested. ", count: 30), 90, channel: "brief", links: #"[{"label":"Open the conversation with the agent","ref":"agent:t3"}]"#, cid: "agent:t3:report")
+        add("s4", "jarvis", "Done: Sign in to the demo account\n\nI waited for the code.\n\nCOULD_NOT_FINISH\n\nNo code arrived.", 80, channel: "brief", links: #"[{"label":"Open","ref":"agent:t1"}]"#, cid: "agent:t1:report")
+        add("s5", "jarvis", "Quiet morning, sir. Nothing needs you before noon.\n\n" + String(repeating: "There is one meeting later and the demo project moved forward. ", count: 14), 60, channel: "brief", cid: "morning:1")
+        add("s5b", "jarvis", "Last night's game went to the home team, sir. Nothing for you to do.", 45, channel: "brief", links: #"[{"label":"Full report","ref":"agent:t3"}]"#, cid: "agent:t3b:report")
+        add("s6", "owner", "Thanks", 30)
+        add("s7", "jarvis", "Any time, sir.", 29, links: "{broken")
+        if let q = query, let before = q.split(separator: "=").last.flatMap({ API.parseDate(String($0)) }) {
+            rows = rows.filter { API.parseDate($0.createdAt)! < before }
+        } else {
+            lock.lock(); loads += 1; let n = loads; lock.unlock()
+            // Something arrives while he is reading further up.
+            if n > 1 { add("s8", "jarvis", "Arrived while you were reading.", 0) }
+        }
+        return (try? JSONEncoder().encode(Array(rows.suffix(50)))).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+    }
 
     static var messages: String { """
     [{"id":"m1","clientMessageId":"c1","role":"owner","text":"what's on my plate today?","channel":"app","createdAt":"\(iso(12))"},

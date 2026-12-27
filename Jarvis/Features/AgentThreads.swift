@@ -87,39 +87,40 @@ struct AgentView: View {
     private func preview(_ t: AgentTask) -> String {
         if t.status == "WaitingOwner", let h = t.help { return h }
         if t.status == "WaitingApproval", let s = t.approval?.summary { return s }
-        return String((t.result ?? t.error ?? t.instruction ?? "").prefix(160))
+        return ChatRules.plain(String(ChatRules.withoutMarker(t.result ?? t.error ?? t.instruction ?? "").prefix(160)).replacingOccurrences(of: "\n", with: " "))
     }
 }
 
 /// One conversation: your messages, the agent's replies, live progress, approvals and help inline, and a reply bar.
 struct AgentThreadView: View {
     let threadId: String
-    @State private var tasks = Resource<[AgentTask]>("/api/agent-tasks")
+    @State private var tasks: Resource<[AgentTask]>
     @State private var text = ""
     @State private var sending = false
+    @State private var sent = 0
+
+    /// A "Full report" link can point at a task older than the latest 40: the server adds that task's whole thread.
+    init(threadId: String) {
+        self.threadId = threadId
+        let id = UUID(uuidString: threadId).map { "?thread=\($0.uuidString.lowercased())" } ?? ""
+        _tasks = State(initialValue: Resource<[AgentTask]>("/api/agent-tasks" + id))
+    }
 
     private var thread: AgentThread? {
         AgentThread.build(tasks.value ?? []).first { $0.root == threadId || $0.items.contains { $0.id == threadId } }
     }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(spacing: 12) {
-                    if let th = thread {
-                        ForEach(th.items) { t in TaskTurn(task: t) }
-                    } else if tasks.value == nil {
-                        ProgressView().padding(40)
-                    } else {
-                        EmptyState(symbol: "questionmark.bubble", title: "Not found", detail: "This conversation isn't in the last 40 agent tasks.")
-                    }
-                    Color.clear.frame(height: 1).id("end")
+        ChatScroll(last: thread.map { "\($0.last.id)-\($0.last.status)-\($0.last.notesLog?.count ?? 0)" }, own: sent) {
+            LazyVStack(spacing: 12) {
+                if let th = thread {
+                    ForEach(th.items) { t in TaskTurn(task: t) }
+                } else if tasks.value == nil {
+                    if let e = tasks.error { ErrorBanner(text: e) } else { ProgressView().padding(40) }
+                } else {
+                    EmptyState(symbol: "questionmark.bubble", title: "Not found", detail: "This conversation no longer exists.")
                 }
-                .padding(.horizontal, 14).padding(.top, 8)
             }
-            .scrollDismissesKeyboard(.interactively)
-            .defaultScrollAnchor(.bottom)
-            .onChange(of: thread?.items.count) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { if let th = thread { replyBar(th) } }
         .navigationTitle(thread?.title ?? "Agent")
@@ -134,8 +135,12 @@ struct AgentThreadView: View {
                 }
             }
         }
+        .onAppear { if text.isEmpty, let d = Config.shared.string(forKey: draft) { text = d } }
+        .onChange(of: text) { if text.isEmpty { Config.shared.removeObject(forKey: draft) } else { Config.shared.set(text, forKey: draft) } }
         .live(tasks, every: 4)
     }
+
+    private var draft: String { "draft-agent-\(threadId)" }
 
     private func replyBar(_ th: AgentThread) -> some View {
         TextBar(placeholder: th.last.isOpen ? "Message the agent while it works" : "Reply to continue", text: $text, disabled: sending) { send(to: th.last) }
@@ -143,12 +148,13 @@ struct AgentThreadView: View {
 
     private func send(to last: AgentTask) {
         let m = text.trimmed
-        guard !m.isEmpty else { return }
+        guard !m.isEmpty, !sending else { return }
         sending = true
         Task {
             do {
                 try await API.shared.post("/api/agent-tasks/\(last.id)/reply", ["message": m])
                 text = ""
+                sent += 1
                 Toaster.shared.show(last.isOpen ? "Sent: the agent reads it at its next step" : "Continuing this conversation")
                 await tasks.load()
             } catch { Toaster.shared.show(error.localizedDescription, error: true) }
@@ -161,22 +167,20 @@ struct AgentThreadView: View {
 private struct TaskTurn: View {
     let task: AgentTask
 
-    private var notes: [(String, String)] {
-        (task.notesLog ?? "").split(separator: "\n").map { line in
-            let s = String(line)
-            if s.hasPrefix("["), let close = s.firstIndex(of: "]") {
-                let textStart = s.index(close, offsetBy: 2, limitedBy: s.endIndex) ?? s.endIndex
-                return (String(s[s.index(after: s.startIndex)..<close]), String(s[textStart...]))
-            }
-            return ("", s)
-        }
+    @State private var busy = false     // one tap, one action: the buttons rest until the answer is in
+
+    private func act(_ success: String, _ work: @escaping () async throws -> Void) {
+        guard !busy else { return }
+        busy = true
+        Task { await Toaster.shared.run(success, work); busy = false }
     }
 
     var body: some View {
         VStack(spacing: 10) {
+            DayTitle(date: task.createdAt)
             MessageBubble(text: task.instruction ?? task.title, mine: true, time: task.createdAt)
-            ForEach(Array(notes.enumerated()), id: \.offset) { _, n in
-                MessageBubble(text: n.1, mine: true, time: API.parseDate(n.0))
+            ForEach(Array(ChatRules.notes(task.notesLog).enumerated()), id: \.offset) { _, n in
+                MessageBubble(text: n.text, mine: true, time: API.parseDate(n.at))
             }
             if task.status == "WaitingOwner", let h = task.help {
                 Card {
@@ -185,11 +189,12 @@ private struct TaskTurn: View {
                     HStack(spacing: 10) {
                         NavigationLink { BrowserView() } label: { Label("Browser", systemImage: "safari").frame(maxWidth: .infinity) }
                             .buttonStyle(.pill)
-                        Button { Task { await Toaster.shared.run("Thanks: it continues") { try await API.shared.post("/api/agent-tasks/\(task.id)/help-done") } } } label: {
+                        Button { act("Thanks. It continues.") { try await API.shared.post("/api/agent-tasks/\(task.id)/help-done") } } label: {
                             Text("Done, continue").lineLimit(1).frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.quiet)
                     }
+                    .disabled(busy)
                 }
             }
             if task.status == "WaitingApproval", let a = task.approval {
@@ -199,15 +204,16 @@ private struct TaskTurn: View {
                     Text(a.summary ?? a.action).font(.subheadline.weight(.semibold))
                     if let d = a.details, !d.isEmpty { Text(d).font(.caption).foregroundStyle(.secondary) }
                     HStack(spacing: 10) {
-                        Button { Task { await Toaster.shared.run("Approved") { try await Approvals.approve(a.id) } } } label: { Text("Approve").frame(maxWidth: .infinity) }
+                        Button { act("Approved") { try await Approvals.approve(a.id) } } label: { Text("Approve").frame(maxWidth: .infinity) }
                             .buttonStyle(.pill)
-                        Button { Task { await Toaster.shared.run("Denied") { try await Approvals.deny(a.id, reason: "denied in the iPhone app") } } } label: { Text("Deny").frame(maxWidth: .infinity) }
+                        Button { act("Denied") { try await Approvals.deny(a.id, reason: "denied in the iPhone app") } } label: { Text("Deny").frame(maxWidth: .infinity) }
                             .buttonStyle(.quiet)
                     }
+                    .disabled(busy)
                 }
             }
             if let r = task.result ?? task.error {
-                MessageBubble(text: r, mine: false, time: task.completedAt ?? task.updatedAt, failed: task.status == "Failed")
+                MessageBubble(text: ChatRules.withoutMarker(r), mine: false, time: task.completedAt ?? task.updatedAt, failed: task.status == "Failed")
             } else if task.status == "Running" || task.status == "Queued" {
                 LiveProgress(task: task)
             } else if !task.isOpen {
@@ -239,8 +245,8 @@ private struct LiveProgress: View {
 
     var body: some View {
         let lines = (res.value?.log ?? "").split(separator: "\n").map(String.init).filter { !$0.trimmed.isEmpty }
-        let said = lines.last { $0.hasPrefix("💬") }.map { String($0.dropFirst(2)).trimmed }
-        let step = lines.last.map { String($0.drop { "🔧💬⚠️ ".contains($0) }).prefix(140) }
+        let said = lines.last { ChatRules.isSpoken($0) }.map { ChatRules.plain(ChatRules.logLine($0)).trimmed }
+        let step = lines.last.map { ChatRules.logLine($0).prefix(140) }
         HStack {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
@@ -255,7 +261,7 @@ private struct LiveProgress: View {
                     Button(showAll ? "Hide steps" : "Show all steps") { showAll.toggle() }.font(.caption)
                 }
                 if showAll {
-                    ScrollView { Text(String((res.value?.log ?? "").suffix(6000))).font(.caption2.monospaced()).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled) }
+                    ScrollView { Text(lines.suffix(120).map(ChatRules.logLine).joined(separator: "\n")).font(.caption2.monospaced()).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled) }
                         .frame(maxHeight: 260)
                 }
             }
