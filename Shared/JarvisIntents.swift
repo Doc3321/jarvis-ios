@@ -44,8 +44,27 @@ struct InboxCountIntent: AppIntent {
 @MainActor @Observable
 final class AppRouter {
     static let shared = AppRouter()
-    enum Destination: Equatable { case voice, inbox, browser, computer, alert(id: String, deliveryId: String?) }
+    enum Destination: Equatable { case voice, inbox, talk, browser, computer, alert(id: String, deliveryId: String?), report(taskId: String) }
     var destination: Destination?
     func open(_ d: Destination) { destination = d }
     var alertTarget: (id: String, deliveryId: String?)? { if case .alert(let id, let deliveryId) = destination { return (id, deliveryId) }; return nil }
+    var reportTask: String? { if case .report(let id) = destination { return id }; return nil }
+
+    /// Where a tapped update leads, from the message key the server sends: an agent's report opens that report, everything
+    /// else Jarvis wrote (briefs, routines, replies) is in the conversation. Nil: not an update.
+    nonisolated static func update(forKey key: String?) -> Destination? {
+        guard let key, !key.isEmpty else { return nil }
+        let parts = key.split(separator: ":")
+        if parts.count == 3, parts[0] == "agent", parts[2] == "report", let id = uuid(String(parts[1])) { return .report(taskId: id) }
+        return .talk
+    }
+
+    /// The key carries the id without dashes; the API uses the dashed, lowercase form.
+    nonisolated private static func uuid(_ s: String) -> String? {
+        let h = s.replacingOccurrences(of: "-", with: "").lowercased()
+        guard h.count == 32, h.allSatisfy(\.isHexDigit) else { return nil }
+        var out = ""
+        for (i, c) in h.enumerated() { if [8, 12, 16, 20].contains(i) { out.append("-") }; out.append(c) }
+        return out
+    }
 }

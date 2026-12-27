@@ -52,6 +52,7 @@ struct RootView: View {
         .onChange(of: router.destination, initial: true) {
             // Approvals and questions live in the Inbox: a tapped notification goes there.
             if router.destination == .inbox { showControl = false; tab = "inbox"; router.destination = nil }
+            if router.destination == .talk { showControl = false; tab = "talk"; router.destination = nil }
         }
         .sheet(isPresented: Binding(get: { signedIn && router.destination == .voice }, set: { if !$0 { router.destination = nil; quickVoice.cancel() } })) {
             VoiceSheet(voice: quickVoice)
@@ -64,6 +65,15 @@ struct RootView: View {
             if let t = router.alertTarget {
                 NavigationStack {
                     AlertDetailView(id: t.id, deliveryId: t.deliveryId)
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { router.destination = nil } } }
+                }
+            }
+        }
+        // A tapped agent update: that agent's full report.
+        .sheet(isPresented: Binding(get: { signedIn && router.reportTask != nil }, set: { if !$0 { router.destination = nil } })) {
+            if let id = router.reportTask {
+                NavigationStack {
+                    AgentThreadView(threadId: id)
                         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { router.destination = nil } } }
                 }
             }

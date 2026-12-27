@@ -56,8 +56,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, PKPushRegistryDelegate
                 target = .alert(id: incident, deliveryId: info["deliveryId"] as? String)
             } else if info["askId"] == nil, info["actionId"] == nil, let task = info["taskId"] as? String {
                 target = await Notifications.isComputerTask(task) ? .computer : .browser
+            } else if info["askId"] == nil, info["actionId"] == nil, let update = AppRouter.update(forKey: info["key"] as? String) {
+                target = update           // a report or a message from Jarvis: it is not in the Inbox
             } else {
-                target = .inbox           // approvals, questions and everything else: the card is in the Inbox
+                target = .inbox           // approvals and questions: the card is in the Inbox
             }
             await MainActor.run { AppRouter.shared.open(target); Refresh.shared.bump() }
             return
