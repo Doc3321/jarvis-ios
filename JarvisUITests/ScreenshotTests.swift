@@ -100,6 +100,12 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Control"].waitForExistence(timeout: 10))
         sleep(1)
         shot(app, "06-control")
+        app.buttons["control.emailReplies"].tap()
+        XCTAssertTrue(app.navigationBars["Email replies"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["dana@example.com"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["emailReplies.save"].isEnabled) // nothing changed yet
+        shot(app, "06b-email-replies")
+        app.navigationBars.buttons.firstMatch.tap()
         app.buttons["Autonomy"].tap()
         XCTAssertTrue(app.navigationBars["Autonomy"].waitForExistence(timeout: 5))
         sleep(1)

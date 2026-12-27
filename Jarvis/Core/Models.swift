@@ -235,6 +235,22 @@ struct AutonomyState: Codable, Sendable {
     let alwaysAsks: [String]
 }
 
+/// Control → Email replies (GET/PUT /api/email-replies).
+struct EmailReplySettings: Codable, Sendable, Equatable {
+    var people: String
+    var others: String
+    var addresses: [String]
+    var mutedMailboxes: [String]
+    var facts: String
+    var signOff: String
+}
+
+struct EmailReplyState: Codable, Sendable {
+    struct Mailbox: Codable, Sendable, Identifiable { let address: String; let connected: Bool; var id: String { address } }
+    let settings: EmailReplySettings
+    let mailboxes: [Mailbox]
+}
+
 struct OwnerSettings: Codable, Sendable {
     var paused: Bool
     var quietStart: String

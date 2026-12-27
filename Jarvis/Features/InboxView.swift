@@ -252,6 +252,7 @@ enum Route: Hashable {
     case agent
     case routines
     case autonomy
+    case emailReplies
     case voice
     case memory
     case persona
@@ -283,6 +284,7 @@ enum Route: Hashable {
         case .agent: AgentView()
         case .routines: RoutinesView()
         case .autonomy: AutonomyView()
+        case .emailReplies: EmailRepliesView()
         case .voice: VoiceSettingsView()
         case .memory: MemoryView()
         case .persona: PersonaView()

@@ -38,6 +38,8 @@ struct ControlView: View {
                 }
 
                 Section {
+                    NavigationLink(value: Route.emailReplies) { Label("Email replies", systemImage: "envelope.badge.person.crop") }
+                        .accessibilityIdentifier("control.emailReplies")
                     NavigationLink(value: Route.autonomy) { Label("Autonomy", systemImage: "bolt.shield") }
                     NavigationLink(value: Route.routines) { Label("Routines", systemImage: "clock.arrow.circlepath") }
                     NavigationLink(value: Route.brief) { Label("Project brief", systemImage: "doc.text.magnifyingglass") }

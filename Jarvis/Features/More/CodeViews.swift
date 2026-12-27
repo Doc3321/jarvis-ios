@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: Code hand-offs: Claude Code / Codex changes a repo; you review the diff; Jarvis opens a draft PR.
+// MARK: Code hand-offs: Claude Code / Codex changes a repo; you review the diff; Jarvis opens a PR.
 
 struct HandoffRow: Codable, Sendable, Hashable, Identifiable {
     let id: String
@@ -143,7 +143,7 @@ struct CodeHandoffDetail: View {
                 }
                 if h.status == "ReadyForReview" {
                     Section {
-                        Button("Open a draft PR") { Task { await Toaster.shared.run("Opening the PR") { try await API.shared.post("/api/handoff/\(id)/pr", ["title": h.request.prefix(70).description]) }; await res.load() } }
+                        Button("Open a PR") { Task { await Toaster.shared.run("Opening the PR") { try await API.shared.post("/api/handoff/\(id)/pr", ["title": h.request.prefix(70).description]) }; await res.load() } }
                             .buttonStyle(.pill)
                         Button("Discard", role: .destructive) { Task { await Toaster.shared.run("Discarded") { try await API.shared.post("/api/handoff/\(id)/discard") }; await res.load() } }
                     } footer: { Text("Nothing is pushed until you open the PR. You merge it yourself on GitHub.") }
