@@ -82,8 +82,9 @@ struct AgentTask: Codable, Sendable, Identifiable, Hashable {
         case "Queued": "Queued"
         case "Running": "Working"
         case "WaitingApproval": "Needs your OK"
-        case "WaitingOwner": "Needs you in the browser"
+        case "WaitingOwner": "Needs you"
         case "Succeeded": "Done"
+        case "NotLive": "Ready, not live yet"
         case "Failed": "Couldn't finish"
         case "Cancelled": "Cancelled"
         default: status

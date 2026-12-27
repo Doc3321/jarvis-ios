@@ -24,7 +24,7 @@ enum Theme {
     static func statusColor(_ status: String) -> Color {
         switch status {
         case "Running", "Queued": accent
-        case "WaitingApproval", "WaitingOwner", "AwaitingAuthorization", "Uncertain": waiting
+        case "WaitingApproval", "WaitingOwner", "AwaitingAuthorization", "Uncertain", "NotLive": waiting
         case "Succeeded", "Active", "Done": ok
         case "Failed", "Denied": urgent
         default: muted

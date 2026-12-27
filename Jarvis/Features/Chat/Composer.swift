@@ -297,7 +297,7 @@ struct OutgoingBubble: View {
         VStack(alignment: .trailing, spacing: 4) {
             MessageBubble(text: o.text, mine: true, media: o.media).opacity(o.error == nil ? 0.7 : 1)
             if let e = o.error {
-                Text("Not sent. \(e)").font(.footnote).foregroundStyle(Theme.urgent).multilineTextAlignment(.trailing)
+                Text("No answer yet. \(e)").font(.footnote).foregroundStyle(Theme.urgent).multilineTextAlignment(.trailing)
                 HStack(spacing: 8) {
                     Button("Delete", role: .destructive, action: discard).buttonStyle(.quiet)
                     Button("Send again", action: retry).buttonStyle(.pill).accessibilityIdentifier("outgoing.retry")

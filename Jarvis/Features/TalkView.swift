@@ -77,7 +77,7 @@ struct TalkView: View {
         Task {
             do {
                 // Reading a photo or a video can take Jarvis a few minutes.
-                let r: ChatResult = try await API.shared.postSlow("/api/messages", ChatSendBody(o), as: ChatResult.self, timeout: 300)
+                let r: ChatResult = try await API.shared.postTurn("/api/messages", ChatSendBody(o), as: ChatResult.self)
                 outbox.remove(o.id)
                 recent.append(r.owner); recent.append(r.jarvis)
                 await load()

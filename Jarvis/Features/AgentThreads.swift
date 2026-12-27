@@ -207,6 +207,14 @@ private struct TaskTurn: View {
             } else if !task.isOpen {
                 Text(task.statusLabel).font(.caption).foregroundStyle(.secondary)
             }
+            if task.status == "NotLive" {
+                HStack {
+                    Text(task.statusLabel).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.waiting)
+                    Spacer()
+                    Button("It's live now") { Task { await Toaster.shared.run("Marked as live") { try await API.shared.post("/api/agent-tasks/\(task.id)/live") } } }
+                        .buttonStyle(.quiet)
+                }
+            }
         }
     }
 }

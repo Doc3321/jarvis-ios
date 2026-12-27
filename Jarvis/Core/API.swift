@@ -163,6 +163,28 @@ final class API: Sendable {
         return try API.decoder.decode(T.self, from: data)
     }
 
+    /// A chat message. The server answers each message id exactly once, so a dropped connection (Wi-Fi to 5G, a lift, the
+    /// app in the background) is not a failure: ask again with the same id for a few minutes and collect the answer.
+    func postTurn<T: Decodable & Sendable>(_ path: String, _ body: any Encodable & Sendable, as: T.Type = T.self, timeout: TimeInterval = 300) async throws -> T {
+        let deadline = Date().addingTimeInterval(timeout)
+        var wait = 1.0
+        while true {
+            do { return try await postSlow(path, body, as: T.self, timeout: timeout) }
+            catch {
+                guard API.connectionDropped(error), Date().addingTimeInterval(wait) < deadline else { throw error }
+                try await Task.sleep(for: .seconds(wait))
+                wait = min(wait * 2, 15)
+            }
+        }
+    }
+
+    static func connectionDropped(_ error: any Error) -> Bool {
+        if let e = error as? APIError { return [502, 503, 504].contains(e.status) }
+        guard let e = error as? URLError else { return false }
+        return [.networkConnectionLost, .notConnectedToInternet, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed, .secureConnectionFailed,
+                .internationalRoamingOff, .dataNotAllowed].contains(e.code)
+    }
+
     func delete(_ path: String) async throws {
         try await send(request("DELETE", path))
     }

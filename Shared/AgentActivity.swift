@@ -20,6 +20,7 @@ extension AgentActivityAttributes.ContentState {
         case "WaitingApproval": "Needs your OK"
         case "WaitingOwner": "Needs you"
         case "Succeeded": "Done"
+        case "NotLive": "Ready, not live yet"
         case "Failed": "Couldn't finish"
         case "Cancelled": "Cancelled"
         default: status
@@ -30,8 +31,9 @@ extension AgentActivityAttributes.ContentState {
         case "Running", "Queued": "sparkles"
         case "WaitingApproval", "WaitingOwner": "hand.raised.fill"
         case "Succeeded": "checkmark.circle.fill"
+        case "NotLive": "shippingbox.fill"
         default: "xmark.circle.fill"
         }
     }
-    var isFinal: Bool { ["Succeeded", "Failed", "Cancelled"].contains(status) }
+    var isFinal: Bool { ["Succeeded", "NotLive", "Failed", "Cancelled"].contains(status) }
 }
