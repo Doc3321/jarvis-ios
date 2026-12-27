@@ -34,7 +34,11 @@ jobs:
   ui:
     name: UI tests (${{ matrix.part.name }})
     if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_ui_tests) }}
-    runs-on: xcode-27
+    # Xcode 26 machines are plentiful; Xcode 27 ones are few and slow. What is uploaded is built with 27.
+    runs-on: macos-26
+    env:
+      XCODE_VERSION: "26.6"
+      MIN_IOS_SDK: "26"
     timeout-minutes: 90
     strategy:
       fail-fast: false
