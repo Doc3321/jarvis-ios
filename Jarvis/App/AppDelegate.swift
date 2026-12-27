@@ -43,6 +43,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate, PKPushRegistryDelegate
         Task { try? await API.shared.post("/api/ios/push-token", ["token": token, "label": label, "environment": env]) }
     }
 
+    /// Every message from Jarvis also wakes the app for a moment, so a finished task stops showing as "Working".
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
+        await AgentActivities.refresh()
+        return .newData
+    }
+
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         await MainActor.run { Refresh.shared.bump() }
         return [.banner, .sound, .list]
