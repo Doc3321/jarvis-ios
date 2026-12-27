@@ -90,6 +90,7 @@ extension ScreenshotTests {
         input.typeText("hey")
         app.buttons["composer.send"].tap()
         XCTAssertTrue(app.staticTexts["outgoing.waiting"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["chat.latest"].waitForExistence(timeout: 2), "he is at the bottom: nothing covers what he sent")
         shot(app, "23-chat-restarting")
         XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '502'")).count, 0)
         XCTAssertTrue(app.staticTexts["Hey. Quiet afternoon so far."].waitForExistence(timeout: 20))

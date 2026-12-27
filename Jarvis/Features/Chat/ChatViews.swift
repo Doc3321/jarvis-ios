@@ -58,6 +58,7 @@ struct ChatScroll<Content: View>: View {
     @State private var stick = true
     @State private var byHand = false
     @State private var fresh = false
+    @State private var led: Date?       // when it last went to the bottom by itself
 
     var body: some View {
         ScrollView {
@@ -73,7 +74,14 @@ struct ChatScroll<Content: View>: View {
         }
         .onScrollPhaseChange { _, phase, context in
             byHand = phase == .interacting || phase == .decelerating
-            if phase == .idle { stick = Self.near(context.geometry); if stick { fresh = false } }
+            if byHand || phase == .tracking { led = nil }
+            guard phase == .idle else { return }
+            let near = Self.near(context.geometry)
+            if near { stick = true; fresh = false } else if let led, Date.now.timeIntervalSince(led) < 3 {
+                // It went down by itself while rows were still being laid out: finish the way, he didn't scroll up.
+                self.led = nil
+                position.scrollTo(edge: .bottom)
+            } else { stick = false }
         }
         .onChange(of: last) { if stick { toBottom() } else if !keepPlace { fresh = true } }
         .onChange(of: own) { old, new in if new > old { stick = true; toBottom() } }
@@ -94,7 +102,10 @@ struct ChatScroll<Content: View>: View {
         }
     }
 
-    private func toBottom() { withAnimation(.snappy) { position.scrollTo(edge: .bottom) } }
+    private func toBottom() {
+        led = .now
+        withAnimation(.snappy) { position.scrollTo(edge: .bottom) }
+    }
 
     private static func near(_ g: ScrollGeometry) -> Bool {
         g.contentSize.height + g.contentInsets.bottom - g.contentOffset.y - g.containerSize.height < 120
