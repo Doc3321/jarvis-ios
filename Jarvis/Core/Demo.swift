@@ -73,6 +73,7 @@ enum DemoData {
         case "/api/settings": return #"{"paused":false,"quietStart":"22:30:00","quietEnd":"07:30:00","defaultChannelPreference":"push"}"#
         case "/api/voice/voices": return voices
         case "/api/voice/elevenlabs": return elevenLabs
+        case "/api/voice/news": return #"{"cursor":1,"items":[]}"#
         case "/api/voice/opening": return #"{"text":"Hello, sir. One thing needs you."}"#
         case "/api/knowledge/memories": return memories
         case "/api/personality": return persona

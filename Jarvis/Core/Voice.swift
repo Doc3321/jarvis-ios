@@ -60,6 +60,7 @@ final class VoiceSession {
     private var firstAudioAt: Date?
     private var sessionReady = false
     private var observers: [NSObjectProtocol] = []
+    private var newsTask: Task<Void, Never>?     // while a conversation is open: jobs that finish are told here
 
     init() {
         engine.attach(player)
@@ -137,7 +138,33 @@ final class VoiceSession {
         guard gen == mine, !Task.isCancelled else { return }
         replyText = opening
         play(path: "/api/voice/tts", body: ["text": opening], thenListen: true)
+        followNews()
     }
+
+    /// A job that ends during the conversation is told in it, in a quiet moment: never over him, and never over Jarvis.
+    private func followNews() {
+        newsTask?.cancel()
+        newsTask = Task { [weak self] in
+            var cursor = (try? await API.shared.get("/api/voice/news", as: VoiceNews.self))?.cursor
+            var waiting: [String] = []
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(waiting.isEmpty ? 6 : 1))
+                guard let self, !Task.isCancelled else { return }
+                if waiting.isEmpty, let news = try? await API.shared.get("/api/voice/news" + (cursor.map { "?after=\($0)" } ?? ""), as: VoiceNews.self) {
+                    cursor = news.cursor
+                    waiting = news.items
+                }
+                guard !Task.isCancelled, !waiting.isEmpty, self.isQuiet else { continue }
+                self.stopRecognition()
+                self.speechEndAt = nil
+                let text = waiting.removeFirst()
+                self.replyText = text
+                self.play(path: "/api/voice/tts", body: ["text": text], thenListen: self.handsFree)
+            }
+        }
+    }
+
+    private var isQuiet: Bool { !pushToTalk && (phase == .idle || (phase == .listening && heard.trimmed.isEmpty)) }
 
     /// Listen now (orb tap). Interrupts Jarvis if he is speaking or thinking.
     func start() async {
@@ -279,6 +306,8 @@ final class VoiceSession {
     }
 
     func cancel() {
+        newsTask?.cancel()
+        newsTask = nil
         stopRecognition()
         stopTurn(measure: false)
         pushToTalk = false
@@ -451,6 +480,7 @@ extension VoiceSession.Phase {
 }
 
 struct VoiceOpening: Decodable, Sendable { let text: String }
+struct VoiceNews: Decodable, Sendable { let cursor: Int64; let items: [String] }
 
 struct ClientVoiceMetrics: Encodable, Sendable {
     let firstAudioMs: Int?
