@@ -140,6 +140,7 @@ struct Composer: View {
     @State private var recorder = VoiceRecorder()
     @State private var pressed = false
     @GestureState private var touching = false
+    @State private var pressedAt = Date.distantPast
     @State private var cancelling = false
     @State private var locked = false        // records without a finger on the button
     @State private var sendWhenReady = false
@@ -269,7 +270,7 @@ struct Composer: View {
         DragGesture(minimumDistance: 0)
             .updating($touching) { _, t, _ in t = true }
             .onChanged { v in
-                if !pressed { pressed = true; cancelling = false; locked = false; startRecording() }
+                if !pressed { pressed = true; pressedAt = v.time; cancelling = false; locked = false; startRecording() }
                 if v.translation.height < -60 && recorder.recording {
                     pressed = false; cancelling = false; locked = true
                     UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
@@ -277,11 +278,13 @@ struct Composer: View {
                 }
                 cancelling = v.translation.width < -80
             }
-            .onEnded { _ in
+            .onEnded { v in
                 guard pressed else { return }
                 pressed = false
+                // The finger's own times: on a busy phone the end arrives late, and a tap must not count as a hold and send.
+                let tap = v.time.timeIntervalSince(pressedAt) < VoiceRecorder.shortest
                 if cancelling { finishRecording(keep: false) }
-                else if recorder.elapsed < VoiceRecorder.shortest { locked = true }      // a tap, or iOS is still asking
+                else if tap || recorder.elapsed < VoiceRecorder.shortest { locked = true }      // a tap, or iOS is still asking
                 else { finishRecording(keep: true) }
                 cancelling = false
             }

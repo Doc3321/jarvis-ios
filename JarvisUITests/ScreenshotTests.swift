@@ -153,11 +153,17 @@ final class ScreenshotTests: XCTestCase {
         let app = launch(tab: "talk")
         let mic = app.descendants(matching: .any)["composer.record"].firstMatch
         XCTAssertTrue(mic.waitForExistence(timeout: 10))
-        mic.tap()
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
-        if allow.waitForExistence(timeout: 4) { allow.tap() }
+        if allow.exists { allow.tap() }     // left by an earlier try
+        mic.tap()
         let drop = app.buttons["composer.record.delete"]
-        XCTAssertTrue(drop.waitForExistence(timeout: 8), "one tap keeps recording without the finger")
+        // A slow build machine can take 20 seconds to show the question.
+        let end = Date().addingTimeInterval(60)
+        while !drop.exists && Date() < end {
+            if allow.exists { allow.tap() }
+            _ = drop.waitForExistence(timeout: 2)
+        }
+        XCTAssertTrue(drop.exists, "one tap keeps recording without the finger")
         sleep(3)
         XCTAssertTrue(drop.exists)
         XCTAssertTrue(app.buttons["composer.record.send"].exists)
