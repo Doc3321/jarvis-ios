@@ -1,7 +1,7 @@
 import AVKit
 import SwiftUI
 
-/// Talk: the conversation with Jarvis. Type, send photos, videos and files, hold the mic to send a voice message, or
+/// Talk: the conversation with Jarvis. Type, send photos, videos and files, tap or hold the mic to send a voice message, or
 /// tap the wave to talk out loud.
 struct TalkView: View {
     @State private var log = ChatLog()
@@ -50,7 +50,7 @@ struct TalkView: View {
                             .buttonStyle(.quiet).disabled(log.loadingEarlier).accessibilityIdentifier("chat.earlier")
                     }
                     if log.messages?.isEmpty == true && outbox.items.isEmpty {
-                        EmptyState(symbol: "bubble.left.and.text.bubble.right", title: "Say anything", detail: "Type, send a photo, or hold the mic.")
+                        EmptyState(symbol: "bubble.left.and.text.bubble.right", title: "Say anything", detail: "Type, send a photo, or tap the mic.")
                     }
                     ForEach(rows) { row in
                         switch row {

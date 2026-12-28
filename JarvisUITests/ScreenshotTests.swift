@@ -111,6 +111,12 @@ final class ScreenshotTests: XCTestCase {
         sleep(1)
         shot(app, "07-autonomy")
         app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["control.passwords"].tap()
+        XCTAssertTrue(app.navigationBars["Passwords"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["GitHub"].waitForExistence(timeout: 5))
+        sleep(1)
+        shot(app, "07b-passwords")
+        app.navigationBars.buttons.firstMatch.tap()
         app.swipeUp()
         if app.buttons["Voice"].waitForExistence(timeout: 3) { app.buttons["Voice"].tap(); sleep(1); shot(app, "08-voice"); app.swipeUp(); sleep(1); shot(app, "08b-voice-elevenlabs"); app.navigationBars.buttons.firstMatch.tap() }
         if app.buttons["Memory"].waitForExistence(timeout: 3) { app.buttons["Memory"].tap(); sleep(1); shot(app, "09-memory"); app.navigationBars.buttons.firstMatch.tap() }
@@ -138,6 +144,37 @@ final class ScreenshotTests: XCTestCase {
         app.buttons["composer.send"].tap()
         XCTAssertTrue(app.staticTexts["Hey. Quiet afternoon so far."].waitForExistence(timeout: 8))
         shot(app, "12-talk-sent")
+    }
+
+    /// One tap records hands-free; Delete throws it away; holding and letting go sends. The first tap may meet iOS's
+    /// microphone question: the recording must still start once it is answered.
+    func test05b_VoiceMessage() {
+        let app = launch(tab: "talk")
+        let mic = app.descendants(matching: .any)["composer.record"].firstMatch
+        XCTAssertTrue(mic.waitForExistence(timeout: 10))
+        mic.tap()
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+        if allow.waitForExistence(timeout: 4) { allow.tap() }
+        let drop = app.buttons["composer.record.delete"]
+        XCTAssertTrue(drop.waitForExistence(timeout: 8), "one tap keeps recording without the finger")
+        sleep(3)
+        XCTAssertTrue(drop.exists)
+        XCTAssertTrue(app.buttons["composer.record.send"].exists)
+        XCTAssertNotEqual(app.staticTexts["composer.record.time"].label, "0:00")
+        shot(app, "12b-voice-recording")
+        drop.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["composer.input"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(drop.exists)
+        // Hold, slide up: locked, and it goes on after the finger leaves.
+        let c = mic.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        c.press(forDuration: 1.2, thenDragTo: c.withOffset(CGVector(dx: 0, dy: -110)))
+        XCTAssertTrue(drop.waitForExistence(timeout: 5), "sliding up locks the recording")
+        drop.tap()
+        // Hold, slide left: gone.
+        XCTAssertTrue(mic.waitForExistence(timeout: 5))
+        c.press(forDuration: 1.2, thenDragTo: c.withOffset(CGVector(dx: -140, dy: 0)))
+        XCTAssertTrue(mic.waitForExistence(timeout: 5))
+        XCTAssertFalse(drop.exists)
     }
 
     func test08_AppConnectors() {

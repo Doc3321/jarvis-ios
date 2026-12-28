@@ -59,6 +59,7 @@ struct ControlView: View {
 
                 Section("Safety") {
                     NavigationLink(value: Route.mission) { Label("Mission control", systemImage: "shield.lefthalf.filled") }
+                    NavigationLink(value: Route.passwords) { Label("Passwords & 2FA", systemImage: "key.horizontal") }.accessibilityIdentifier("control.passwords")
                     NavigationLink(value: Route.actionsHistory) { Label("Action history", systemImage: "list.bullet.rectangle") }
                 }
 

@@ -125,7 +125,7 @@ final class Outbox {
     }
 }
 
-/// The one message bar: text, photos, videos, files, hold-to-record voice and (in Talk) the voice conversation.
+/// The one message bar: text, photos, videos, files, voice messages and (in Talk) the voice conversation.
 /// The draft is saved as he types. Without a `box` it is text only.
 struct Composer: View {
     let placeholder: String
@@ -141,6 +141,7 @@ struct Composer: View {
     @State private var pressed = false
     @GestureState private var touching = false
     @State private var cancelling = false
+    @State private var locked = false        // records without a finger on the button
     @State private var sendWhenReady = false
     @FocusState private var focused: Bool
 
@@ -151,7 +152,7 @@ struct Composer: View {
             if let box { AttachmentChips(box: box) }
             if sendWhenReady { Text("Sends when the upload finishes.").font(.footnote).foregroundStyle(Theme.muted) }
             HStack(alignment: .bottom, spacing: 8) {
-                if recorder.recording { recordingBar } else {
+                if recorder.recording { recordingBar.transition(.opacity) } else {
                     if box != nil {
                         AttachMenu(source: $source) {
                             Image(systemName: "plus").font(.body.weight(.semibold)).foregroundStyle(Theme.text)
@@ -172,6 +173,8 @@ struct Composer: View {
         .background(Theme.ground)
         .modifier(OptionalPickers(box: box, source: $source))
         .animation(.snappy(duration: 0.2), value: hasContent)
+        .animation(.snappy(duration: 0.2), value: recorder.recording)
+        .animation(.snappy(duration: 0.2), value: locked)
         .onAppear { if let k = draftKey, text.isEmpty, let d = Config.shared.string(forKey: "draft-\(k)") { text = d } }
         .onChange(of: text) { if let k = draftKey { if text.isEmpty { Config.shared.removeObject(forKey: "draft-\(k)") } else { Config.shared.set(text, forKey: "draft-\(k)") } } }
         .onChange(of: box?.items) {
@@ -180,11 +183,12 @@ struct Composer: View {
         }
         .onChange(of: disabled) { if !disabled, sendWhenReady, box?.ready == true { send() } }
         .onChange(of: touching) {
-            // iOS took the touch away (a permission question, a call): onEnded never comes, so nothing may be sent.
+            // iOS took the touch away (a permission question, a call) or he slid up to lock: onEnded never comes. Nothing is
+            // sent and nothing is lost: it goes on without the finger, with Delete and Send in view.
             guard !touching else { return }
-            Task { if pressed && !touching { pressed = false; cancelling = false; finishRecording(keep: false) } }
+            Task { if pressed && !touching { pressed = false; cancelling = false; locked = true } }
         }
-        .onDisappear { if recorder.recording { _ = recorder.finish(keep: false) } }
+        .onDisappear { if recorder.recording { keepForLater() } }
     }
 
     @ViewBuilder private var trailing: some View {
@@ -197,18 +201,30 @@ struct Composer: View {
             .accessibilityLabel("Send")
             .accessibilityIdentifier("composer.send")
         } else {
-            if box != nil {
+            if recorder.recording && locked {
+                Button { finishRecording(keep: true) } label: { Image(systemName: "arrow.up") }
+                    .buttonStyle(.round)
+                    .accessibilityLabel("Send the recording")
+                    .accessibilityIdentifier("composer.record.send")
+            } else if box != nil {
                 Image(systemName: "mic").font(.body.weight(.semibold))
                     .foregroundStyle(recorder.recording ? Color.black : Theme.text)
                     .frame(width: 44, height: 44)
                     .background(recorder.recording ? Theme.text : Theme.raised, in: .circle)
                     .scaleEffect(recorder.recording ? 1.2 : 1)
+                    .overlay(alignment: .top) {
+                        if recorder.recording {
+                            Image(systemName: "lock").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
+                                .frame(width: 36, height: 36).background(Theme.raised, in: .circle)
+                                .offset(y: -56).transition(.opacity).accessibilityHidden(true)
+                        }
+                    }
                     .contentShape(.circle)
-                    .gesture(hold)
+                    .gesture(press)
                     .accessibilityElement()
-                    .accessibilityLabel(recorder.recording ? "Send the recording" : "Record a voice message")
+                    .accessibilityLabel("Record a voice message")
                     .accessibilityAddTraits(.isButton)
-                    .accessibilityAction { if recorder.recording { finishRecording(keep: true) } else { startRecording() } }
+                    .accessibilityAction { locked = true; startRecording() }
                     .accessibilityIdentifier("composer.record")
             }
             if let onTalk, !recorder.recording {
@@ -221,26 +237,52 @@ struct Composer: View {
     }
 
     private var recordingBar: some View {
-        HStack(spacing: 12) {
-            Circle().fill(Theme.urgent).frame(width: 8, height: 8)
-            Text(Duration.seconds(recorder.seconds).formatted(.time(pattern: .minuteSecond))).monospacedDigit()
-            Spacer()
-            Text(cancelling ? "Let go to delete" : "Slide left to cancel").font(.footnote).foregroundStyle(cancelling ? Theme.urgent : Theme.muted)
+        HStack(spacing: 8) {
+            if locked {
+                Button { finishRecording(keep: false) } label: {
+                    Image(systemName: "trash").font(.body.weight(.semibold)).foregroundStyle(Theme.text)
+                        .frame(width: 44, height: 44).background(Theme.raised, in: .circle)
+                }
+                .accessibilityLabel("Delete the recording")
+                .accessibilityIdentifier("composer.record.delete")
+            }
+            HStack(spacing: 12) {
+                Circle().fill(Theme.urgent).frame(width: 8, height: 8)
+                Text(Duration.seconds(recorder.seconds).formatted(.time(pattern: .minuteSecond))).monospacedDigit()
+                    .accessibilityIdentifier("composer.record.time")
+                if locked {
+                    VoiceLevels(levels: recorder.levels)
+                } else {
+                    Spacer(minLength: 0)
+                    Text(cancelling ? "Let go to delete" : "Slide left to cancel").font(.footnote).lineLimit(1)
+                        .foregroundStyle(cancelling ? Theme.urgent : Theme.muted)
+                }
+            }
+            .padding(.horizontal, 16).frame(minHeight: 44)
+            .background(Theme.raised, in: .capsule)
         }
-        .padding(.horizontal, 16).frame(minHeight: 44)
-        .background(Theme.raised, in: .capsule)
     }
 
-    private var hold: some Gesture {
+    /// One tap records hands-free until he sends or deletes. Holding records while held: let go to send, slide left to
+    /// cancel, slide up to lock.
+    private var press: some Gesture {
         DragGesture(minimumDistance: 0)
             .updating($touching) { _, t, _ in t = true }
             .onChanged { v in
-                if !pressed { pressed = true; cancelling = false; startRecording() }
+                if !pressed { pressed = true; cancelling = false; locked = false; startRecording() }
+                if v.translation.height < -60 && recorder.recording {
+                    pressed = false; cancelling = false; locked = true
+                    UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+                    return
+                }
                 cancelling = v.translation.width < -80
             }
             .onEnded { _ in
+                guard pressed else { return }
                 pressed = false
-                finishRecording(keep: !cancelling)
+                if cancelling { finishRecording(keep: false) }
+                else if recorder.elapsed < VoiceRecorder.shortest { locked = true }      // a tap, or iOS is still asking
+                else { finishRecording(keep: true) }
                 cancelling = false
             }
     }
@@ -248,25 +290,33 @@ struct Composer: View {
     private func startRecording() {
         focused = false
         Task {
-            if let problem = await recorder.start() { Toaster.shared.show(problem, error: true) }
+            if let problem = await recorder.start() { locked = false; Toaster.shared.show(problem, error: true) }
         }
     }
 
     private func finishRecording(keep: Bool) {
-        let seconds = recorder.seconds
+        locked = false
         guard let url = recorder.finish(keep: keep) else {
-            if keep && seconds < VoiceRecorder.shortest { Toaster.shared.show("Hold to record, let go to send.") }
+            if keep { Toaster.shared.show("That was too short to send.") }
             return
         }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        guard let box else { return }
-        guard box.add(file: url, name: "voice.m4a", removeSource: true) else {
-            // No room next to the files already there: say so instead of waiting for an upload that never starts.
-            try? FileManager.default.removeItem(at: url)
-            Toaster.shared.show("At most \(AttachmentBox.limit) files on one message. Send these first.", error: true)
-            return
-        }
-        sendWhenReady = true
+        if attach(url) { sendWhenReady = true }
+    }
+
+    /// He left the screen while recording: the recording waits on the message bar, unsent.
+    private func keepForLater() {
+        locked = false; pressed = false
+        if let url = recorder.finish(keep: true) { _ = attach(url) }
+    }
+
+    private func attach(_ url: URL) -> Bool {
+        guard let box else { return false }
+        if box.add(file: url, name: "voice.m4a", removeSource: true) { return true }
+        // No room next to the files already there: say so instead of waiting for an upload that never starts.
+        try? FileManager.default.removeItem(at: url)
+        Toaster.shared.show("At most \(AttachmentBox.limit) files on one message. Send these first.", error: true)
+        return false
     }
 
     private func send() {
@@ -288,11 +338,30 @@ private struct OptionalPickers: ViewModifier {
     }
 }
 
-/// Hold to record: AAC in an .m4a file, mono, straight to disk.
+/// How loud the last moments were, newest on the right.
+private struct VoiceLevels: View {
+    let levels: [Double]
+    var body: some View {
+        GeometryReader { g in
+            HStack(alignment: .center, spacing: 3) {
+                ForEach(Array(levels.suffix(max(1, Int(g.size.width / 6))).enumerated()), id: \.offset) { _, v in
+                    Capsule().fill(Theme.text).frame(width: 3, height: 3 + 21 * v)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+        }
+        .frame(height: 24)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Records a voice message: AAC in an .m4a file, mono, straight to disk.
 @MainActor @Observable
 final class VoiceRecorder {
     private(set) var recording = false
     private(set) var seconds = 0.0
+    private(set) var levels: [Double] = []
+    var elapsed: Double { recorder?.currentTime ?? 0 }
     static let shortest = 0.6
     private var recorder: AVAudioRecorder?
     private var ticker: Task<Void, Never>?
@@ -302,6 +371,7 @@ final class VoiceRecorder {
     func start() async -> String? {
         wanted = true
         seconds = 0
+        levels = []
         guard await AVAudioApplication.requestRecordPermission() else { wanted = false; return "Allow the microphone for Jarvis in Settings." }
         guard wanted, !recording else { return nil }          // let go while iOS was asking
         do {
@@ -310,20 +380,31 @@ final class VoiceRecorder {
             try s.setActive(true)
             let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).m4a")
             let r = try AVAudioRecorder(url: url, settings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 64_000])
+            r.isMeteringEnabled = true
             guard r.record() else { return "The microphone is busy right now." }
             recorder = r
             recording = true
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            ticker = Task { while !Task.isCancelled { seconds = r.currentTime; try? await Task.sleep(for: .milliseconds(200)) } }
+            ticker = Task {
+                while !Task.isCancelled {
+                    seconds = max(seconds, r.currentTime)
+                    r.updateMeters()
+                    levels = (levels + [Self.level(r.averagePower(forChannel: 0))]).suffix(80)
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
+            }
             return nil
         } catch { return "Couldn't record: \(error.localizedDescription)" }
     }
+
+    /// Decibels (-50 is a quiet room, 0 the loudest) as 0...1.
+    nonisolated static func level(_ db: Float) -> Double { Double(min(1, max(0, (db + 50) / 45))) }
 
     func finish(keep: Bool) -> URL? {
         wanted = false
         ticker?.cancel(); ticker = nil
         guard let r = recorder else { return nil }
-        seconds = r.currentTime
+        seconds = max(seconds, r.currentTime)        // zero once a call has stopped the recorder
         r.stop()
         recorder = nil
         recording = false
