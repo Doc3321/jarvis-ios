@@ -219,6 +219,21 @@ private struct TaskTurn: View {
             } else if !task.isOpen {
                 Text(task.statusLabel).font(.caption).foregroundStyle(.secondary)
             }
+            if let h = task.helpMissed {
+                Card {
+                    Text("It stopped because this was still open. Do it now and it goes on.").font(.caption).foregroundStyle(.secondary)
+                    Text(h).font(.subheadline.weight(.semibold))
+                    HStack(spacing: 10) {
+                        NavigationLink { BrowserView() } label: { Label("Browser", systemImage: "safari").frame(maxWidth: .infinity) }
+                            .buttonStyle(.pill)
+                        Button { act("Thanks. It goes on.") { try await API.shared.post("/api/agent-tasks/\(task.id)/help-done") } } label: {
+                            Text("Done, go on").lineLimit(1).frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.quiet)
+                    }
+                    .disabled(busy)
+                }
+            }
             if task.status == "NotLive" {
                 HStack {
                     Text(task.statusLabel).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.waiting)

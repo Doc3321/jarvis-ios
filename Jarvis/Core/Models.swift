@@ -69,6 +69,8 @@ struct AgentTask: Codable, Sendable, Identifiable, Hashable {
     let result: String?
     let error: String?
     let help: String?
+    /// What he didn't get to before the task gave up; "Done" still starts it again.
+    var helpMissed: String? = nil
     let createdAt: Date
     let completedAt: Date?
     let approval: Approval?
