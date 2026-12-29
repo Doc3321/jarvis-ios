@@ -253,6 +253,31 @@ private struct SelectableText: UIViewRepresentable {
 
 // MARK: Reports
 
+/// Under news that needed nothing from him. Twice on one kind and it waits for the morning brief instead of his phone.
+struct KnewThat: View {
+    let id: String
+    @State private var said: String?
+    @State private var busy = false
+
+    var body: some View {
+        if let said {
+            Text(said).font(.caption).foregroundStyle(Theme.muted).accessibilityIdentifier("chat.knew.said")
+        } else {
+            Button("I knew that") {
+                busy = true
+                Task {
+                    defer { busy = false }
+                    do { said = try await API.shared.post("/api/messages/knew", KnewBody(clientMessageId: id), as: KnewResult.self).message }
+                    catch { Toaster.shared.show(error.localizedDescription, error: true) }
+                }
+            }
+            .buttonStyle(.plain).font(.caption).foregroundStyle(Theme.muted)
+            .frame(minHeight: 44).contentShape(.rect).disabled(busy)
+            .accessibilityIdentifier("chat.knew")
+        }
+    }
+}
+
 /// What an agent brought back, as one line. The full report opens on tap.
 struct ReportRow: View {
     let report: ChatReport

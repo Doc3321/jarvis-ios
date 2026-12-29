@@ -112,6 +112,11 @@ extension ScreenshotTests {
         let report = app.buttons["Done: Check the demo shop page"]
         XCTAssertTrue(report.waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Couldn't finish: Sign in to the demo account"].exists)
+        let knew = app.buttons["chat.knew"]
+        XCTAssertTrue(knew.waitForExistence(timeout: 5), "news that needed nothing from him")
+        XCTAssertEqual(app.buttons.matching(identifier: "chat.knew").count, 1, "only there")
+        knew.tap()
+        XCTAssertTrue(app.staticTexts["chat.knew.said"].waitForExistence(timeout: 5))
         report.tap()
         XCTAssertTrue(app.staticTexts["What I checked"].waitForExistence(timeout: 5))
         sleep(1)

@@ -114,6 +114,7 @@ targets:
             NSExtensionActivationRule:
               NSExtensionActivationSupportsWebURLWithMaxCount: 1
               NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsFileWithMaxCount: 1
     entitlements:
       path: ShareExtension/JarvisShare.entitlements
       properties:
