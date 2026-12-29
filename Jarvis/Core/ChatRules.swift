@@ -32,6 +32,31 @@ struct ChatReport: Sendable, Hashable, Identifiable {
 enum ChatRules {
     static let page = 50
 
+    // MARK: Approvals
+
+    private static let yesByKind: [String: String] = [
+        "purchase": "Buy it", "payment": "Pay", "send_message": "Send it", "public_post": "Post it", "submit_form": "Submit the form",
+        "booking": "Book it", "sign_up": "Sign up", "account_change": "Change it", "delete": "Delete it",
+    ]
+    private static let yesByAction: [String: String] = [
+        "fleet:deploy_app": "Put it live", "fleet:restart_app": "Restart it", "ops:restart_container": "Restart it",
+        "github:merge": "Merge it", "github:merge_release": "Merge it", "github:draft_pr": "Open the draft",
+        "github:push_draft_pr": "Open the draft", "gmail:send": "Send it", "gmail:reply": "Send it", "gmail:reply_ask": "Send it",
+        "gmail:draft": "Save the draft", "gmail:reply_draft": "Save the draft",
+        "kesher:talk_ask": "Send it", "instagram:publish": "Post it", "google_calendar:create_event": "Add the event",
+        "credentials:use_credential": "Allow the sign-in",
+    ]
+
+    /// The button says what a yes does. "Approve" stays only where the server gives nothing more exact. The list follows web/src/lib/approve.ts, without the names that stay out of this public code.
+    static func approveLabel(tool: String, action: String, kind: String? = nil) -> String {
+        kind.flatMap { yesByKind[$0] } ?? yesByAction["\(tool):\(action)"] ?? "Approve"
+    }
+
+    /// The day as the server's schedules write it: sun, mon…
+    static func weekday(_ d: Date, _ calendar: Calendar = .current) -> String {
+        ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][calendar.component(.weekday, from: d) - 1]
+    }
+
     // MARK: Messages
 
     /// Each message once, by time.
@@ -209,6 +234,32 @@ enum ChatRules {
         }
         while out.last == .gap { out.removeLast() }
         return out
+    }
+
+    // MARK: spoken status
+
+    /// The project he means: "zoom and loaf" finds zoom-and-loaf, "momentum" finds momentum before momentum-ios.
+    static func find(_ said: String, in names: [String]) -> String? {
+        func key(_ s: String) -> String { s.lowercased().replacingOccurrences(of: "&", with: "and").filter { $0.isLetter || $0.isNumber } }
+        let k = key(said)
+        guard k.count >= 2 else { return nil }
+        if let exact = names.first(where: { key($0) == k }) { return exact }
+        return names.filter { key($0).hasPrefix(k) || (key($0).count >= 3 && k.contains(key($0))) }.min { $0.count < $1.count }
+    }
+
+    /// One project in a sentence Siri can say. `state` is the server's verdict; an unknown one is never called fine.
+    static func sayProject(_ name: String, state: String, live: Bool?) -> String {
+        if live == false { return "\(name) isn't answering right now." }
+        switch state {
+        case "InSync": return live == true ? "\(name) is live, with the newest version." : "\(name) has the newest version. I haven't checked that it answers."
+        case "Deploy", "Busy": return "\(name): a newer version is on its way out."
+        case "Wait": return "\(name): a newer version is waiting for its tests."
+        case "Manual": return "\(name) is only updated by hand."
+        case "CiFailing": return "\(name): the newest code failed its tests, so the previous version stays live."
+        case "Diverged": return "\(name): the live version has work that isn't in the main code yet."
+        case "AlreadyTried": return "\(name): the last update didn't go live. The previous version is still running."
+        default: return "I can't tell which version of \(name) is live."
+        }
     }
 
     private static func isRow(_ s: String) -> Bool { s.count > 2 && s.hasPrefix("|") && s.hasSuffix("|") }

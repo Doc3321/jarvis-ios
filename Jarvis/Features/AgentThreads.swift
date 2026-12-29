@@ -69,7 +69,7 @@ struct AgentView: View {
                             HStack {
                                 Text(th.title).font(.headline).lineLimit(1)
                                 Spacer()
-                                StatusPill(text: th.last.statusLabel, color: Theme.statusColor(th.last.status))
+                                StatusPill(text: th.last.statusLabel, color: Theme.statusColor(th.last.shownStatus))
                             }
                             Text(preview(th.last)).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
                             if th.items.count > 1 { Text("\(th.items.count) messages").font(.caption2).foregroundStyle(.tertiary) }
@@ -85,6 +85,7 @@ struct AgentView: View {
     }
 
     private func preview(_ t: AgentTask) -> String {
+        if let h = t.helpMissed { return "Needs you: \(h)" }
         if t.status == "WaitingOwner", let h = t.help { return h }
         if t.status == "WaitingApproval", let s = t.approval?.summary { return s }
         return ChatRules.plain(String(ChatRules.withoutMarker(t.result ?? t.error ?? t.instruction ?? "").prefix(160)).replacingOccurrences(of: "\n", with: " "))
@@ -204,7 +205,7 @@ private struct TaskTurn: View {
                     Text(a.summary ?? a.action).font(.subheadline.weight(.semibold))
                     if let d = a.details, !d.isEmpty { Text(d).font(.caption).foregroundStyle(.secondary) }
                     HStack(spacing: 10) {
-                        Button { act("Approved") { try await Approvals.approve(a.id) } } label: { Text("Approve").frame(maxWidth: .infinity) }
+                        Button { act("Approved") { try await Approvals.approve(a.id) } } label: { Text(ChatRules.approveLabel(tool: "agent", action: a.action, kind: a.kind)).lineLimit(1).frame(maxWidth: .infinity) }
                             .buttonStyle(.pill)
                         Button { act("Denied") { try await Approvals.deny(a.id, reason: "denied in the iPhone app") } } label: { Text("Deny").frame(maxWidth: .infinity) }
                             .buttonStyle(.quiet)
@@ -234,6 +235,15 @@ private struct TaskTurn: View {
                     .disabled(busy)
                 }
             }
+            if task.status == "Succeeded", let instruction = task.instruction, instruction.count <= 2000 {
+                Menu {
+                    Button("Every day") { again(instruction, "daily 08:00", "Every day") }
+                    Button("Sunday to Thursday") { again(instruction, "weekdays 08:00", "Sunday to Thursday") }
+                    Button("Every week") { again(instruction, "weekly \(ChatRules.weekday(.now)) 08:00", "Every week") }
+                } label: { Label("Do this again", systemImage: "repeat").font(.caption.weight(.semibold)) }
+                .disabled(busy)
+                .accessibilityIdentifier("agent.again")
+            }
             if task.status == "NotLive" {
                 HStack {
                     Text(task.statusLabel).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.waiting)
@@ -243,6 +253,12 @@ private struct TaskTurn: View {
                 }
             }
         }
+    }
+
+    /// The finished task as a scheduled one, at eight in the morning; the rest is changed in Scheduled tasks.
+    private func again(_ instruction: String, _ schedule: String, _ words: String) {
+        let body = ["name": String(task.title.prefix(120)), "instruction": instruction, "schedule": schedule, "kind": "agent"]
+        act("\(words) at 08:00. Change it in Plan.") { try await API.shared.post("/api/routines", body) }
     }
 }
 

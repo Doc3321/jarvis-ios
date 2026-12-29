@@ -79,8 +79,11 @@ struct AgentTask: Codable, Sendable, Identifiable, Hashable {
     var updatedAt: Date? = nil
 
     var isOpen: Bool { ["Queued", "Running", "WaitingApproval", "WaitingOwner"].contains(status) }
+    /// A task that gave up waiting for him isn't a failure: it goes on as soon as he did his part.
+    var shownStatus: String { helpMissed == nil ? status : "WaitingOwner" }
+
     var statusLabel: String {
-        switch status {
+        switch shownStatus {
         case "Queued": "Queued"
         case "Running": "Working"
         case "WaitingApproval": "Needs your OK"
@@ -138,6 +141,14 @@ struct ExternalAction: Codable, Sendable, Identifiable, Hashable {
     let riskLevel: Risk?
     let isFixture: Bool
     let updatedAt: Date
+    /// A letter leaves after this; until then he can take it back.
+    let undoUntil: Date?
+
+    /// The text he may rewrite before he approves: letters only.
+    var letter: String? {
+        guard tool == "gmail", let d = payloadJson.data(using: .utf8), let j = try? JSONDecoder().decode(JSONValue.self, from: d) else { return nil }
+        return j["text"]?.string
+    }
 
     var payloadText: String {
         guard let d = payloadJson.data(using: .utf8), let j = try? JSONDecoder().decode(JSONValue.self, from: d) else { return "" }

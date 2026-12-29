@@ -32,10 +32,12 @@ struct InboxEntry: TimelineEntry {
     let date: Date
     let count: Int?
     let top: String?
+    var next: [String] = []         // what waits, most urgent first (medium)
+    var working = 0                 // agents busy right now (medium)
 }
 
 struct InboxProvider: TimelineProvider {
-    func placeholder(in context: Context) -> InboxEntry { InboxEntry(date: Date(), count: 2, top: "Sign the contract by 17:00") }
+    func placeholder(in context: Context) -> InboxEntry { InboxEntry(date: Date(), count: 2, top: "Sign the contract by 17:00", next: ["Sign the contract by 17:00", "Approve the reply to Sam"], working: 1) }
     func getSnapshot(in context: Context, completion: @escaping (InboxEntry) -> Void) { completion(placeholder(in: context)) }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<InboxEntry>) -> Void) {
@@ -45,7 +47,9 @@ struct InboxProvider: TimelineProvider {
                 let tasks = (try? await API.shared.get("/api/agent-tasks", as: [AgentTask].self)) ?? []
                 let waiting = tasks.filter { $0.status == "WaitingApproval" || $0.status == "WaitingOwner" }
                 entry = InboxEntry(date: Date(), count: today.decisions.count + waiting.count,
-                                   top: today.decisions.first?.question ?? waiting.first.map { $0.help ?? $0.title })
+                                   top: today.decisions.first?.question ?? waiting.first.map { $0.help ?? $0.title },
+                                   next: Array((today.decisions.map(\.question) + waiting.map { $0.approval?.summary ?? $0.help ?? $0.title }).prefix(3)),
+                                   working: tasks.filter { $0.status == "Running" }.count)
             }
             completion(Timeline(entries: [entry], policy: .after(Date().addingTimeInterval(15 * 60))))
         }
@@ -59,7 +63,7 @@ struct InboxWidget: Widget {
         }
         .configurationDisplayName("What needs me")
         .description("Things waiting for your call.")
-        .supportedFamilies([.systemSmall, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
     }
 }
 
@@ -84,6 +88,26 @@ struct InboxWidgetView: View {
                 Text(entry.count.map { $0 == 0 ? "All clear" : "\($0) need you" } ?? "Jarvis").font(.headline)
                 if let t = entry.top { Text(t).font(.caption).lineLimit(2) }
             }
+        case .systemMedium:
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Label("Jarvis", systemImage: "sparkles").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Spacer()
+                    if entry.working > 0 { Text("\(entry.working) working").font(.caption).foregroundStyle(.secondary) }
+                    Button(intent: TalkToJarvisIntent()) { Image(systemName: "waveform") }
+                        .buttonStyle(.bordered).buttonBorderShape(.circle).controlSize(.small)
+                        .accessibilityLabel("Talk to Jarvis")
+                }
+                if entry.count == nil {
+                    Text("Couldn't reach Jarvis.").font(.subheadline).foregroundStyle(.secondary)
+                } else if entry.next.isEmpty {
+                    Text("Nothing needs you").font(.headline)
+                } else {
+                    ForEach(Array(entry.next.enumerated()), id: \.offset) { _, t in Text(t).font(.subheadline).lineLimit(1) }
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         default:
             VStack(alignment: .leading, spacing: 6) {
                 Label("Jarvis", systemImage: "sparkles").font(.caption.weight(.semibold)).foregroundStyle(.secondary)

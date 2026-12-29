@@ -40,6 +40,15 @@ extension ScreenshotTests {
         XCTAssertNil(ChatRules.report(Row(id: "1", text: "Quiet day, sir.", channel: "brief")))
         XCTAssertNil(ChatRules.report(Row(id: "1", text: String(repeating: "x ", count: 400))))
         XCTAssertEqual(ChatRules.links("{broken"), [])
+        XCTAssertEqual(ChatRules.approveLabel(tool: "agent", action: "agent_step", kind: "payment"), "Pay"); XCTAssertEqual(ChatRules.approveLabel(tool: "x", action: "y"), "Approve")
+        var utc = Calendar(identifier: .gregorian); utc.timeZone = TimeZone(identifier: "UTC")!
+        XCTAssertEqual(ChatRules.weekday(Date(timeIntervalSince1970: 0), utc), "thu")
+
+        let live = ["shop-ios", "shop", "salt-and-pepper", "notes"]
+        XCTAssertEqual(ChatRules.find("Shop", in: live), "shop"); XCTAssertEqual(ChatRules.find("Salt & Pepper", in: live), "salt-and-pepper")
+        XCTAssertEqual(ChatRules.find("the salt and pepper page", in: live), "salt-and-pepper"); XCTAssertNil(ChatRules.find("bank", in: live)); XCTAssertNil(ChatRules.find("", in: live))
+        XCTAssertTrue(ChatRules.sayProject("notes", state: "InSync", live: true).contains("is live")); XCTAssertFalse(ChatRules.sayProject("notes", state: "InSync", live: nil).contains("is live"))
+        XCTAssertTrue(ChatRules.sayProject("notes", state: "InSync", live: false).contains("isn't answering")); XCTAssertTrue(ChatRules.sayProject("notes", state: "New", live: true).contains("can't tell"))
 
         XCTAssertTrue(ChatRules.isRTL("**שלום** Sam")); XCTAssertFalse(ChatRules.isRTL("1. Hello שלום"))
         XCTAssertEqual(ChatRules.logLine("\u{26A0}\u{FE0F} careful"), "careful")
