@@ -211,6 +211,32 @@ enum ChatRules {
         return out
     }
 
+    // MARK: spoken status
+
+    /// The project he means: "zoom and loaf" finds zoom-and-loaf, "momentum" finds momentum before momentum-ios.
+    static func find(_ said: String, in names: [String]) -> String? {
+        func key(_ s: String) -> String { s.lowercased().replacingOccurrences(of: "&", with: "and").filter { $0.isLetter || $0.isNumber } }
+        let k = key(said)
+        guard k.count >= 2 else { return nil }
+        if let exact = names.first(where: { key($0) == k }) { return exact }
+        return names.filter { key($0).hasPrefix(k) || (key($0).count >= 3 && k.contains(key($0))) }.min { $0.count < $1.count }
+    }
+
+    /// One project in a sentence Siri can say. `state` is the server's verdict; an unknown one is never called fine.
+    static func sayProject(_ name: String, state: String, live: Bool?) -> String {
+        if live == false { return "\(name) isn't answering right now." }
+        switch state {
+        case "InSync": return live == true ? "\(name) is live, with the newest version." : "\(name) has the newest version. I haven't checked that it answers."
+        case "Deploy", "Busy": return "\(name): a newer version is on its way out."
+        case "Wait": return "\(name): a newer version is waiting for its tests."
+        case "Manual": return "\(name) is only updated by hand."
+        case "CiFailing": return "\(name): the newest code failed its tests, so the previous version stays live."
+        case "Diverged": return "\(name): the live version has work that isn't in the main code yet."
+        case "AlreadyTried": return "\(name): the last update didn't go live. The previous version is still running."
+        default: return "I can't tell which version of \(name) is live."
+        }
+    }
+
     private static func isRow(_ s: String) -> Bool { s.count > 2 && s.hasPrefix("|") && s.hasSuffix("|") }
     private static func cells(_ s: String) -> [String] {
         let t = s.trimmingCharacters(in: .whitespaces)

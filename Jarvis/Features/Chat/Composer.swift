@@ -151,6 +151,13 @@ struct Composer: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let box { AttachmentChips(box: box) }
+            if recorder.recording && !recorder.words.isEmpty {
+                Text(recorder.words.count > 220 ? "…" + recorder.words.suffix(220) : recorder.words)
+                    .font(.callout).foregroundStyle(Theme.muted).lineLimit(4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .environment(\.layoutDirection, ChatRules.isRTL(recorder.words) ? .rightToLeft : .leftToRight)
+                    .accessibilityHidden(true)
+            }
             if sendWhenReady { Text("Sends when the upload finishes.").font(.footnote).foregroundStyle(Theme.muted) }
             HStack(alignment: .bottom, spacing: 8) {
                 if recorder.recording { recordingBar.transition(.opacity) } else {
@@ -358,7 +365,8 @@ private struct VoiceLevels: View {
     }
 }
 
-/// Records a voice message: AAC in an .m4a file, mono, straight to disk.
+/// Records a voice message: AAC in an .m4a file, mono, straight to disk. An .m4a can't be read before it is finished, so a
+/// second, small recording (.aac) runs beside it only to show his words while he speaks. Without it nothing else changes.
 @MainActor @Observable
 final class VoiceRecorder {
     private(set) var recording = false
@@ -366,7 +374,11 @@ final class VoiceRecorder {
     private(set) var levels: [Double] = []
     var elapsed: Double { recorder?.currentTime ?? 0 }
     static let shortest = 0.6
+    /// What he is saying, roughly: for the eye only. The finished recording is what gets sent and transcribed.
+    private(set) var words = ""
     private var recorder: AVAudioRecorder?
+    private var draft: AVAudioRecorder?
+    private var follower: Task<Void, Never>?
     private var ticker: Task<Void, Never>?
     private var wanted = false
 
@@ -387,6 +399,7 @@ final class VoiceRecorder {
             guard r.record() else { return "The microphone is busy right now." }
             recorder = r
             recording = true
+            showWords()
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             ticker = Task {
                 while !Task.isCancelled {
@@ -400,12 +413,49 @@ final class VoiceRecorder {
         } catch { return "Couldn't record: \(error.localizedDescription)" }
     }
 
+    private struct Words: Decodable, Sendable { let text: String; let settled: Bool; let until: Double }
+
+    /// Asks again and again for the words so far. What came before a pause stays; only the piece after it is asked for again.
+    private func showWords() {
+        words = ""
+        let url = FileManager.default.temporaryDirectory.appending(path: "words-\(UUID().uuidString).aac")
+        guard !Config.demo, let d = try? AVAudioRecorder(url: url, settings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 32_000]),
+              d.record() else { try? FileManager.default.removeItem(at: url); return }
+        draft = d
+        follower = Task {
+            var done = "", from = 0.0, nothing = 0
+            while !Task.isCancelled, nothing < 4 {
+                try? await Task.sleep(for: .milliseconds(nothing == 0 ? 600 : 1800))
+                guard !Task.isCancelled, let data = try? Data(contentsOf: url), !data.isEmpty else { nothing += 1; continue }
+                if data.count > 2_900_000 { return }          // the server refuses more than 3 MB
+                var req = API.shared.request("POST", "/api/voice/draft?from=\(from)")
+                req.setValue("audio/aac", forHTTPHeaderField: "Content-Type")
+                req.httpBody = data
+                req.timeoutInterval = 10
+                guard let answer = try? await API.shared.send(req), let w = try? API.decoder.decode(Words.self, from: answer) else { nothing += 1; continue }
+                guard !Task.isCancelled else { return }
+                nothing = 0
+                let all = (done + " " + w.text).trimmed
+                if !all.isEmpty { words = all }
+                if w.settled { done = all; from = w.until }
+            }
+        }
+    }
+
+    private func hideWords() {
+        follower?.cancel(); follower = nil
+        if let d = draft { d.stop(); try? FileManager.default.removeItem(at: d.url) }
+        draft = nil
+        words = ""
+    }
+
     /// Decibels (-50 is a quiet room, 0 the loudest) as 0...1.
     nonisolated static func level(_ db: Float) -> Double { Double(min(1, max(0, (db + 50) / 45))) }
 
     func finish(keep: Bool) -> URL? {
         wanted = false
         ticker?.cancel(); ticker = nil
+        hideWords()
         guard let r = recorder else { return nil }
         seconds = max(seconds, r.currentTime)        // zero once a call has stopped the recorder
         r.stop()

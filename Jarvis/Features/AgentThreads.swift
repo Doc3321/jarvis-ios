@@ -69,7 +69,7 @@ struct AgentView: View {
                             HStack {
                                 Text(th.title).font(.headline).lineLimit(1)
                                 Spacer()
-                                StatusPill(text: th.last.statusLabel, color: Theme.statusColor(th.last.status))
+                                StatusPill(text: th.last.statusLabel, color: Theme.statusColor(th.last.shownStatus))
                             }
                             Text(preview(th.last)).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
                             if th.items.count > 1 { Text("\(th.items.count) messages").font(.caption2).foregroundStyle(.tertiary) }
@@ -85,6 +85,7 @@ struct AgentView: View {
     }
 
     private func preview(_ t: AgentTask) -> String {
+        if let h = t.helpMissed { return "Needs you: \(h)" }
         if t.status == "WaitingOwner", let h = t.help { return h }
         if t.status == "WaitingApproval", let s = t.approval?.summary { return s }
         return ChatRules.plain(String(ChatRules.withoutMarker(t.result ?? t.error ?? t.instruction ?? "").prefix(160)).replacingOccurrences(of: "\n", with: " "))

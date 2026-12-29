@@ -79,8 +79,11 @@ struct AgentTask: Codable, Sendable, Identifiable, Hashable {
     var updatedAt: Date? = nil
 
     var isOpen: Bool { ["Queued", "Running", "WaitingApproval", "WaitingOwner"].contains(status) }
+    /// A task that gave up waiting for him isn't a failure: it goes on as soon as he did his part.
+    var shownStatus: String { helpMissed == nil ? status : "WaitingOwner" }
+
     var statusLabel: String {
-        switch status {
+        switch shownStatus {
         case "Queued": "Queued"
         case "Running": "Working"
         case "WaitingApproval": "Needs your OK"

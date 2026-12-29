@@ -41,6 +41,12 @@ extension ScreenshotTests {
         XCTAssertNil(ChatRules.report(Row(id: "1", text: String(repeating: "x ", count: 400))))
         XCTAssertEqual(ChatRules.links("{broken"), [])
 
+        let live = ["shop-ios", "shop", "salt-and-pepper", "notes"]
+        XCTAssertEqual(ChatRules.find("Shop", in: live), "shop"); XCTAssertEqual(ChatRules.find("Salt & Pepper", in: live), "salt-and-pepper")
+        XCTAssertEqual(ChatRules.find("the salt and pepper page", in: live), "salt-and-pepper"); XCTAssertNil(ChatRules.find("bank", in: live)); XCTAssertNil(ChatRules.find("", in: live))
+        XCTAssertTrue(ChatRules.sayProject("notes", state: "InSync", live: true).contains("is live")); XCTAssertFalse(ChatRules.sayProject("notes", state: "InSync", live: nil).contains("is live"))
+        XCTAssertTrue(ChatRules.sayProject("notes", state: "InSync", live: false).contains("isn't answering")); XCTAssertTrue(ChatRules.sayProject("notes", state: "New", live: true).contains("can't tell"))
+
         XCTAssertTrue(ChatRules.isRTL("**שלום** Sam")); XCTAssertFalse(ChatRules.isRTL("1. Hello שלום"))
         XCTAssertEqual(ChatRules.logLine("\u{26A0}\u{FE0F} careful"), "careful")
         let notes = ChatRules.notes("[2026-12-27T10:00:00Z] first\nsecond line\n[2026-12-27T10:05:00Z] next")
