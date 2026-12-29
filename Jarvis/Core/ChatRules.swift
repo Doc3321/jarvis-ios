@@ -32,6 +32,26 @@ struct ChatReport: Sendable, Hashable, Identifiable {
 enum ChatRules {
     static let page = 50
 
+    // MARK: Approvals
+
+    private static let yesByKind: [String: String] = [
+        "purchase": "Buy it", "payment": "Pay", "send_message": "Send it", "public_post": "Post it", "submit_form": "Submit the form",
+        "booking": "Book it", "sign_up": "Sign up", "account_change": "Change it", "delete": "Delete it",
+    ]
+    private static let yesByAction: [String: String] = [
+        "fleet:deploy_app": "Put it live", "fleet:restart_app": "Restart it", "ops:restart_container": "Restart it",
+        "github:merge": "Merge it", "github:merge_release": "Merge it", "github:draft_pr": "Open the draft",
+        "github:push_draft_pr": "Open the draft", "gmail:send": "Send it", "gmail:reply": "Send it", "gmail:reply_ask": "Send it",
+        "gmail:draft": "Save the draft", "gmail:reply_draft": "Save the draft",
+        "kesher:talk_ask": "Send it", "instagram:publish": "Post it", "google_calendar:create_event": "Add the event",
+        "credentials:use_credential": "Allow the sign-in",
+    ]
+
+    /// The button says what a yes does. "Approve" stays only where the server gives nothing more exact. The list follows web/src/lib/approve.ts, without the names that stay out of this public code.
+    static func approveLabel(tool: String, action: String, kind: String? = nil) -> String {
+        kind.flatMap { yesByKind[$0] } ?? yesByAction["\(tool):\(action)"] ?? "Approve"
+    }
+
     // MARK: Messages
 
     /// Each message once, by time.

@@ -3,7 +3,7 @@ import SwiftUI
 /// Everything that needs the owner, from every source, in one list (same rules as the web Inbox).
 enum InboxItem: Identifiable, Hashable {
     case decision(Decision)
-    case approval(id: String, actionId: String, title: String, detail: String?, risk: Int, at: Date)
+    case approval(id: String, actionId: String, title: String, detail: String?, risk: Int, yes: String, at: Date)
     case browser(taskId: String, title: String, detail: String, at: Date)
     case uncertain(actionId: String, title: String, detail: String, at: Date)
     case handoff(HandoffAgent)
@@ -13,7 +13,7 @@ enum InboxItem: Identifiable, Hashable {
     var id: String {
         switch self {
         case .decision(let d): "d:\(d.id)"
-        case .approval(let id, _, _, _, _, _): "a:\(id)"
+        case .approval(let id, _, _, _, _, _, _): "a:\(id)"
         case .browser(let t, _, _, _): "b:\(t)"
         case .uncertain(let a, _, _, _): "u:\(a)"
         case .handoff(let h): "h:\(h.id)"
@@ -25,7 +25,7 @@ enum InboxItem: Identifiable, Hashable {
     var at: Date {
         switch self {
         case .decision(let d): d.createdAt
-        case .approval(_, _, _, _, _, let at), .browser(_, _, _, let at), .uncertain(_, _, _, let at): at
+        case .approval(_, _, _, _, _, _, let at), .browser(_, _, _, let at), .uncertain(_, _, _, let at): at
         case .handoff(let h): h.lastUpdateAt
         case .ask(let a): a.createdAt
         case .computer(let t): t.updatedAt ?? t.createdAt
@@ -46,7 +46,7 @@ enum InboxItem: Identifiable, Hashable {
         for d in today?.decisions ?? [] { items.append(.decision(d)) }
         for t in tasks ?? [] {
             if t.status == "WaitingApproval", let a = t.approval {
-                items.append(.approval(id: a.id, actionId: a.id, title: a.summary ?? t.title, detail: a.details ?? "Agent task: \(t.title)", risk: a.riskLevel.level, at: t.createdAt))
+                items.append(.approval(id: a.id, actionId: a.id, title: a.summary ?? t.title, detail: a.details ?? "Agent task: \(t.title)", risk: a.riskLevel.level, yes: ChatRules.approveLabel(tool: "agent", action: a.action, kind: a.kind), at: t.createdAt))
             }
             if t.status == "WaitingOwner" {
                 items.append(.browser(taskId: t.id, title: t.help ?? "The agent needs you in the browser", detail: t.title, at: t.createdAt))
@@ -55,7 +55,7 @@ enum InboxItem: Identifiable, Hashable {
         for a in actions ?? [] {
             if a.status == "AwaitingAuthorization", !taskApprovals.contains(a.id) {
                 let title = "\(a.tool): \(a.action)" + (a.recipient.map { " → \($0)" } ?? "")
-                items.append(.approval(id: a.id, actionId: a.id, title: title, detail: a.payloadText.isEmpty ? a.authorizationNote : a.payloadText, risk: a.riskLevel?.level ?? 0, at: a.updatedAt))
+                items.append(.approval(id: a.id, actionId: a.id, title: title, detail: a.payloadText.isEmpty ? a.authorizationNote : a.payloadText, risk: a.riskLevel?.level ?? 0, yes: ChatRules.approveLabel(tool: a.tool, action: a.action), at: a.updatedAt))
             }
             if a.status == "Uncertain" {
                 items.append(.uncertain(actionId: a.id, title: "Did this go out? \(a.tool): \(a.action)", detail: a.payloadText, at: a.updatedAt))
@@ -166,7 +166,7 @@ struct InboxCard: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("inbox.decision")
 
-        case .approval(_, let actionId, let title, let detail, let risk, let at):
+        case .approval(_, let actionId, let title, let detail, let risk, let yes, let at):
             Card {
                 HStack {
                     Label(risk >= 3 ? "Needs your OK · Face ID" : "Needs your OK", systemImage: risk >= 3 ? "faceid" : "hand.raised.fill")
@@ -177,7 +177,7 @@ struct InboxCard: View {
                 Text(title).font(.headline)
                 if let detail, !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(.secondary) }
                 HStack(spacing: 10) {
-                    Button { act("Approved") { try await Approvals.approve(actionId) } } label: { Label("Approve", systemImage: "checkmark").frame(maxWidth: .infinity) }
+                    Button { act("Approved") { try await Approvals.approve(actionId) } } label: { Label(yes, systemImage: "checkmark").lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity) }
                         .buttonStyle(.pill)
                         .accessibilityIdentifier("inbox.approve")
                     Button { act("Denied") { try await Approvals.deny(actionId, reason: "denied in the iPhone app") } } label: { Label("Deny", systemImage: "xmark").frame(maxWidth: .infinity) }

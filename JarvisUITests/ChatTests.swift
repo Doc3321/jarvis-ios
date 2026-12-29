@@ -40,6 +40,7 @@ extension ScreenshotTests {
         XCTAssertNil(ChatRules.report(Row(id: "1", text: "Quiet day, sir.", channel: "brief")))
         XCTAssertNil(ChatRules.report(Row(id: "1", text: String(repeating: "x ", count: 400))))
         XCTAssertEqual(ChatRules.links("{broken"), [])
+        XCTAssertEqual(ChatRules.approveLabel(tool: "agent", action: "agent_step", kind: "payment"), "Pay"); XCTAssertEqual(ChatRules.approveLabel(tool: "x", action: "y"), "Approve")
 
         let live = ["shop-ios", "shop", "salt-and-pepper", "notes"]
         XCTAssertEqual(ChatRules.find("Shop", in: live), "shop"); XCTAssertEqual(ChatRules.find("Salt & Pepper", in: live), "salt-and-pepper")
