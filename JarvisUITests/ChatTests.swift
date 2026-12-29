@@ -41,6 +41,8 @@ extension ScreenshotTests {
         XCTAssertNil(ChatRules.report(Row(id: "1", text: String(repeating: "x ", count: 400))))
         XCTAssertEqual(ChatRules.links("{broken"), [])
         XCTAssertEqual(ChatRules.approveLabel(tool: "agent", action: "agent_step", kind: "payment"), "Pay"); XCTAssertEqual(ChatRules.approveLabel(tool: "x", action: "y"), "Approve")
+        var utc = Calendar(identifier: .gregorian); utc.timeZone = TimeZone(identifier: "UTC")!
+        XCTAssertEqual(ChatRules.weekday(Date(timeIntervalSince1970: 0), utc), "thu")
 
         let live = ["shop-ios", "shop", "salt-and-pepper", "notes"]
         XCTAssertEqual(ChatRules.find("Shop", in: live), "shop"); XCTAssertEqual(ChatRules.find("Salt & Pepper", in: live), "salt-and-pepper")
@@ -110,6 +112,11 @@ extension ScreenshotTests {
         let report = app.buttons["Done: Check the demo shop page"]
         XCTAssertTrue(report.waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Couldn't finish: Sign in to the demo account"].exists)
+        let knew = app.buttons["chat.knew"]
+        XCTAssertTrue(knew.waitForExistence(timeout: 5), "news that needed nothing from him")
+        XCTAssertEqual(app.buttons.matching(identifier: "chat.knew").count, 1, "only there")
+        knew.tap()
+        XCTAssertTrue(app.staticTexts["chat.knew.said"].waitForExistence(timeout: 5))
         report.tap()
         XCTAssertTrue(app.staticTexts["What I checked"].waitForExistence(timeout: 5))
         sleep(1)

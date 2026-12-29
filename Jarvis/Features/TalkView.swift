@@ -56,7 +56,12 @@ struct TalkView: View {
                         switch row {
                         case .day(let d): DayTitle(date: d)
                         case .message(let m, let pending):
-                            if let r = ChatRules.report(m) { ReportRow(report: r) } else {
+                            if let r = ChatRules.report(m) {
+                                VStack(spacing: 0) {
+                                    ReportRow(report: r)
+                                    if m.canKnow { KnewThat(id: m.clientMessageId).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16) }
+                                }
+                            } else {
                                 VStack(spacing: 4) {
                                     MessageBubble(text: m.text, mine: m.isOwner, media: m.media, time: m.createdAt, voice: m.channel == "voice")
                                     ForEach(m.isOwner ? [] : ChatRules.links(m.linksJson).filter { $0.ref.hasPrefix("agent:") }, id: \.ref) { l in
@@ -64,6 +69,7 @@ struct TalkView: View {
                                             .buttonStyle(.quiet).frame(maxWidth: .infinity, alignment: .leading)
                                             .accessibilityIdentifier("chat.fullReport")
                                     }
+                                    if m.canKnow { KnewThat(id: m.clientMessageId).frame(maxWidth: .infinity, alignment: .leading) }
                                     if let pending { state(pending) }
                                 }
                             }

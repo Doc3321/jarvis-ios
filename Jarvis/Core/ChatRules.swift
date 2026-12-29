@@ -52,6 +52,11 @@ enum ChatRules {
         kind.flatMap { yesByKind[$0] } ?? yesByAction["\(tool):\(action)"] ?? "Approve"
     }
 
+    /// The day as the server's schedules write it: sun, mon…
+    static func weekday(_ d: Date, _ calendar: Calendar = .current) -> String {
+        ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][calendar.component(.weekday, from: d) - 1]
+    }
+
     // MARK: Messages
 
     /// Each message once, by time.

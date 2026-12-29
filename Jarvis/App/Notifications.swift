@@ -17,11 +17,14 @@ enum Notifications {
         let askLater = UNNotificationAction(identifier: "ASK_LATER", title: "Later", options: [], icon: UNNotificationActionIcon(systemImageName: "clock"))
         let askOpen = UNNotificationAction(identifier: "ASK_OPEN", title: "Open sign-in page", options: [.foreground, .authenticationRequired], icon: UNNotificationActionIcon(systemImageName: "safari"))
         let askDone = UNNotificationAction(identifier: "ASK_DONE", title: "Done", options: [.authenticationRequired], icon: UNNotificationActionIcon(systemImageName: "checkmark.circle"))
+        // News that needs nothing from him: twice "I knew that" on one kind and it waits for the morning brief.
+        let knew = UNNotificationAction(identifier: "KNEW", title: "I knew that", options: [], icon: UNNotificationActionIcon(systemImageName: "checkmark"))
         // Alert inbox (incidentId in the payload). Lock screen text is generic; details load in the app after sign-in.
         let alertRead = UNNotificationAction(identifier: "ALERT_READ", title: "Mark as read", options: [.authenticationRequired], icon: UNNotificationActionIcon(systemImageName: "envelope.open"))
         let alertSnooze = UNNotificationAction(identifier: "ALERT_SNOOZE", title: "Remind me in 1 hour", options: [.authenticationRequired], icon: UNNotificationActionIcon(systemImageName: "bell"))
         UNUserNotificationCenter.current().setNotificationCategories([
             UNNotificationCategory(identifier: "ALERT", actions: [alertRead, alertSnooze], intentIdentifiers: [], options: [.hiddenPreviewsShowTitle]),
+            UNNotificationCategory(identifier: "NEWS", actions: [knew], intentIdentifiers: []),
             UNNotificationCategory(identifier: "APPROVAL", actions: [approve, deny], intentIdentifiers: []),
             UNNotificationCategory(identifier: "HELP", actions: [openBrowser, done], intentIdentifiers: []),
             UNNotificationCategory(identifier: "ASK_APPROVE", actions: [askApprove, askDeny, askLater], intentIdentifiers: []),
@@ -64,6 +67,10 @@ enum Notifications {
                 guard let incidentId else { return }
                 try await API.shared.post("/api/alerts/\(incidentId)/snooze", SnoozeBody(minutes: 60, remind: true))
                 await confirm("I'll remind you in an hour, sir.")
+            case "KNEW":
+                guard let key = userInfo["key"] as? String else { return }
+                let r: KnewResult = try await API.shared.post("/api/messages/knew", KnewBody(clientMessageId: key))
+                await confirm(r.message)
             case "APPROVE":
                 guard let actionId else { return }
                 do {

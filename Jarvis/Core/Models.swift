@@ -181,8 +181,14 @@ struct Message: Codable, Sendable, Identifiable, Hashable, ChatRow {
     let channel: String
     let createdAt: Date
     var linksJson: String? = nil          // [{"label":"photo.jpg","ref":"media:<id>"}, …]
+    var newsKind: String? = nil           // set on news that needs nothing from him
+    var knownAt: String? = nil
     var isOwner: Bool { role == "owner" }
+    var canKnow: Bool { role == "jarvis" && newsKind != nil && knownAt == nil }
 }
+
+struct KnewBody: Encodable, Sendable { let clientMessageId: String }
+struct KnewResult: Decodable, Sendable { let message: String }
 
 struct ChatResult: Codable, Sendable {
     let owner: Message
