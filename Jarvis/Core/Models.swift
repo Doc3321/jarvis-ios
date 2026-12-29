@@ -141,6 +141,8 @@ struct ExternalAction: Codable, Sendable, Identifiable, Hashable {
     let riskLevel: Risk?
     let isFixture: Bool
     let updatedAt: Date
+    /// A letter leaves after this; until then he can take it back.
+    let undoUntil: Date?
 
     var payloadText: String {
         guard let d = payloadJson.data(using: .utf8), let j = try? JSONDecoder().decode(JSONValue.self, from: d) else { return "" }

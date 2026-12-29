@@ -5,6 +5,7 @@ enum InboxItem: Identifiable, Hashable {
     case decision(Decision)
     case approval(id: String, actionId: String, title: String, detail: String?, risk: Int, yes: String, at: Date)
     case browser(taskId: String, title: String, detail: String, at: Date)
+    case sending(actionId: String, title: String, detail: String, until: Date, at: Date)
     case uncertain(actionId: String, title: String, detail: String, at: Date)
     case handoff(HandoffAgent)
     case ask(OwnerAsk)
@@ -15,6 +16,7 @@ enum InboxItem: Identifiable, Hashable {
         case .decision(let d): "d:\(d.id)"
         case .approval(let id, _, _, _, _, _, _): "a:\(id)"
         case .browser(let t, _, _, _): "b:\(t)"
+        case .sending(let a, _, _, _, _): "s:\(a)"
         case .uncertain(let a, _, _, _): "u:\(a)"
         case .handoff(let h): "h:\(h.id)"
         case .ask(let a): "k:\(a.id)"
@@ -25,7 +27,7 @@ enum InboxItem: Identifiable, Hashable {
     var at: Date {
         switch self {
         case .decision(let d): d.createdAt
-        case .approval(_, _, _, _, _, _, let at), .browser(_, _, _, let at), .uncertain(_, _, _, let at): at
+        case .approval(_, _, _, _, _, _, let at), .browser(_, _, _, let at), .uncertain(_, _, _, let at), .sending(_, _, _, _, let at): at
         case .handoff(let h): h.lastUpdateAt
         case .ask(let a): a.createdAt
         case .computer(let t): t.updatedAt ?? t.createdAt
@@ -35,6 +37,7 @@ enum InboxItem: Identifiable, Hashable {
     var hasDeadline: Bool {
         if case .decision(let d) = self { return d.deadlineUtc != nil }
         if case .ask(let a) = self { return a.timeSensitive }
+        if case .sending = self { return true }
         return false
     }
 
@@ -56,6 +59,9 @@ enum InboxItem: Identifiable, Hashable {
             if a.status == "AwaitingAuthorization", !taskApprovals.contains(a.id) {
                 let title = "\(a.tool): \(a.action)" + (a.recipient.map { " → \($0)" } ?? "")
                 items.append(.approval(id: a.id, actionId: a.id, title: title, detail: a.payloadText.isEmpty ? a.authorizationNote : a.payloadText, risk: a.riskLevel?.level ?? 0, yes: ChatRules.approveLabel(tool: a.tool, action: a.action), at: a.updatedAt))
+            }
+            if a.status == "Authorized", let until = a.undoUntil, until > .now {
+                items.append(.sending(actionId: a.id, title: "Letter" + (a.recipient.map { " to \($0)" } ?? ""), detail: a.payloadText, until: until, at: a.updatedAt))
             }
             if a.status == "Uncertain" {
                 items.append(.uncertain(actionId: a.id, title: "Did this go out? \(a.tool): \(a.action)", detail: a.payloadText, at: a.updatedAt))
@@ -204,6 +210,21 @@ struct InboxCard: View {
                 }
                 .controlSize(.large)
                 .disabled(busy)
+            }
+
+        case .sending(let actionId, let title, let detail, let until, _):
+            Card {
+                HStack(spacing: 4) {
+                    Image(systemName: "paperplane.fill")
+                    Text("Leaves in")
+                    Text(timerInterval: Date.now...max(until, .now), countsDown: true).monospacedDigit()
+                }
+                .font(.caption.weight(.semibold)).foregroundStyle(Theme.waiting)
+                Text(title).font(.headline)
+                if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(3) }
+                Button { act("Stopped. It was not sent.") { try await API.shared.post("/api/actions/\(actionId)/undo") } } label: { Label("Undo", systemImage: "arrow.uturn.backward").frame(maxWidth: .infinity) }
+                    .buttonStyle(.quiet).disabled(busy)
+                    .accessibilityIdentifier("inbox.undo")
             }
 
         case .uncertain(let actionId, let title, let detail, _):
