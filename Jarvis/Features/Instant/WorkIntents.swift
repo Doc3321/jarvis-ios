@@ -12,7 +12,7 @@ struct ApproveIntent: AppIntent {
         let tasks: [AgentTask] = try await API.shared.get("/api/agent-tasks")
         let actions: [ExternalAction] = try await API.shared.get("/api/actions")
         let waiting = InboxItem.build(today: nil, tasks: tasks, actions: actions).compactMap { item -> (id: String, title: String)? in
-            if case .approval(_, let actionId, let title, _, _, _, _) = item { return (actionId, title) }
+            if case .approval(_, let actionId, let title, _, _, _, _, _) = item { return (actionId, title) }
             return nil
         }
         guard let first = waiting.first else { return .result(dialog: "Nothing is waiting for your approval.") }

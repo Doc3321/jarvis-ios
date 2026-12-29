@@ -3,7 +3,7 @@ import SwiftUI
 /// Everything that needs the owner, from every source, in one list (same rules as the web Inbox).
 enum InboxItem: Identifiable, Hashable {
     case decision(Decision)
-    case approval(id: String, actionId: String, title: String, detail: String?, risk: Int, yes: String, at: Date)
+    case approval(id: String, actionId: String, title: String, detail: String?, risk: Int, yes: String, letter: String?, at: Date)
     case browser(taskId: String, title: String, detail: String, at: Date)
     case sending(actionId: String, title: String, detail: String, until: Date, at: Date)
     case uncertain(actionId: String, title: String, detail: String, at: Date)
@@ -14,7 +14,7 @@ enum InboxItem: Identifiable, Hashable {
     var id: String {
         switch self {
         case .decision(let d): "d:\(d.id)"
-        case .approval(let id, _, _, _, _, _, _): "a:\(id)"
+        case .approval(let id, _, _, _, _, _, _, _): "a:\(id)"
         case .browser(let t, _, _, _): "b:\(t)"
         case .sending(let a, _, _, _, _): "s:\(a)"
         case .uncertain(let a, _, _, _): "u:\(a)"
@@ -27,7 +27,7 @@ enum InboxItem: Identifiable, Hashable {
     var at: Date {
         switch self {
         case .decision(let d): d.createdAt
-        case .approval(_, _, _, _, _, _, let at), .browser(_, _, _, let at), .uncertain(_, _, _, let at), .sending(_, _, _, _, let at): at
+        case .approval(_, _, _, _, _, _, _, let at), .browser(_, _, _, let at), .uncertain(_, _, _, let at), .sending(_, _, _, _, let at): at
         case .handoff(let h): h.lastUpdateAt
         case .ask(let a): a.createdAt
         case .computer(let t): t.updatedAt ?? t.createdAt
@@ -49,7 +49,7 @@ enum InboxItem: Identifiable, Hashable {
         for d in today?.decisions ?? [] { items.append(.decision(d)) }
         for t in tasks ?? [] {
             if t.status == "WaitingApproval", let a = t.approval {
-                items.append(.approval(id: a.id, actionId: a.id, title: a.summary ?? t.title, detail: a.details ?? "Agent task: \(t.title)", risk: a.riskLevel.level, yes: ChatRules.approveLabel(tool: "agent", action: a.action, kind: a.kind), at: t.createdAt))
+                items.append(.approval(id: a.id, actionId: a.id, title: a.summary ?? t.title, detail: a.details ?? "Agent task: \(t.title)", risk: a.riskLevel.level, yes: ChatRules.approveLabel(tool: "agent", action: a.action, kind: a.kind), letter: nil, at: t.createdAt))
             }
             if t.status == "WaitingOwner" {
                 items.append(.browser(taskId: t.id, title: t.help ?? "The agent needs you in the browser", detail: t.title, at: t.createdAt))
@@ -58,7 +58,7 @@ enum InboxItem: Identifiable, Hashable {
         for a in actions ?? [] {
             if a.status == "AwaitingAuthorization", !taskApprovals.contains(a.id) {
                 let title = "\(a.tool): \(a.action)" + (a.recipient.map { " → \($0)" } ?? "")
-                items.append(.approval(id: a.id, actionId: a.id, title: title, detail: a.payloadText.isEmpty ? a.authorizationNote : a.payloadText, risk: a.riskLevel?.level ?? 0, yes: ChatRules.approveLabel(tool: a.tool, action: a.action), at: a.updatedAt))
+                items.append(.approval(id: a.id, actionId: a.id, title: title, detail: a.payloadText.isEmpty ? a.authorizationNote : a.payloadText, risk: a.riskLevel?.level ?? 0, yes: ChatRules.approveLabel(tool: a.tool, action: a.action), letter: a.letter, at: a.updatedAt))
             }
             if a.status == "Authorized", let until = a.undoUntil, until > .now {
                 items.append(.sending(actionId: a.id, title: "Letter" + (a.recipient.map { " to \($0)" } ?? ""), detail: a.payloadText, until: until, at: a.updatedAt))
@@ -151,6 +151,39 @@ struct PausedBanner: View {
     }
 }
 
+/// A letter waiting for his OK: the whole text, which he may rewrite first. Approving sends exactly what is shown.
+struct LetterText: View {
+    let actionId: String
+    let text: String
+    @State private var editing = false
+    @State private var draft = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(text).font(.subheadline).foregroundStyle(.secondary).textSelection(.enabled)
+            Button("Edit") { draft = text; editing = true }.font(.subheadline.weight(.semibold))
+                .accessibilityIdentifier("inbox.edit")
+        }
+        .sheet(isPresented: $editing) {
+            NavigationStack {
+                TextEditor(text: $draft).font(.body).padding(.horizontal, 12)
+                    .navigationTitle("Edit the letter").navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { editing = false } }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Save") {
+                                let new = draft, path = "/api/actions/\(actionId)/letter"
+                                editing = false
+                                Task { await Toaster.shared.run("Saved. It still waits for your OK.") { try await API.shared.put(path, ["text": new]) } }
+                            }
+                            .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
+                    }
+            }
+        }
+    }
+}
+
 struct InboxCard: View {
     let item: InboxItem
     @State private var busy = false
@@ -172,7 +205,7 @@ struct InboxCard: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("inbox.decision")
 
-        case .approval(_, let actionId, let title, let detail, let risk, let yes, let at):
+        case .approval(_, let actionId, let title, let detail, let risk, let yes, let letter, let at):
             Card {
                 HStack {
                     Label(risk >= 3 ? "Needs your OK · Face ID" : "Needs your OK", systemImage: risk >= 3 ? "faceid" : "hand.raised.fill")
@@ -181,7 +214,11 @@ struct InboxCard: View {
                     Text(at.ago).font(.caption).foregroundStyle(.tertiary)
                 }
                 Text(title).font(.headline)
-                if let detail, !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(.secondary) }
+                if let letter {
+                    LetterText(actionId: actionId, text: letter)
+                } else if let detail, !detail.isEmpty {
+                    Text(detail).font(.subheadline).foregroundStyle(.secondary)
+                }
                 HStack(spacing: 10) {
                     Button { act("Approved") { try await Approvals.approve(actionId) } } label: { Label(yes, systemImage: "checkmark").lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity) }
                         .buttonStyle(.pill)

@@ -144,6 +144,12 @@ struct ExternalAction: Codable, Sendable, Identifiable, Hashable {
     /// A letter leaves after this; until then he can take it back.
     let undoUntil: Date?
 
+    /// The text he may rewrite before he approves: letters only.
+    var letter: String? {
+        guard tool == "gmail", let d = payloadJson.data(using: .utf8), let j = try? JSONDecoder().decode(JSONValue.self, from: d) else { return nil }
+        return j["text"]?.string
+    }
+
     var payloadText: String {
         guard let d = payloadJson.data(using: .utf8), let j = try? JSONDecoder().decode(JSONValue.self, from: d) else { return "" }
         return j["summary"]?.string ?? j["text"]?.string ?? j["subject"]?.string ?? ""
