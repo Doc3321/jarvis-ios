@@ -107,19 +107,26 @@ struct ServersView: View {
         }
     }
 
+    /// Without a computer on the server there is only the agents' browser: that is the card then, not a dead button.
     private var computerCard: some View {
-        Card {
+        let onlyBrowser = computer.value?.configured == false
+        return Card {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Jarvis's computer.").foregroundStyle(Theme.text)
-                Text(computer.value?.line ?? computer.error ?? "Checking").foregroundStyle(Theme.subtle)
+                Text(onlyBrowser ? "Jarvis's browser." : "Jarvis's computer.").foregroundStyle(Theme.text)
+                Text(onlyBrowser ? "Watch his agents work, or take over." : computer.value?.line ?? computer.error ?? "Checking").foregroundStyle(Theme.subtle)
             }
             .font(.title2.weight(.semibold))
-            NavigationLink(value: Route.computer) { Text("Open the screen").frame(maxWidth: .infinity) }
-                .buttonStyle(.pill).controlSize(.large)
-                .disabled(computer.value?.usable == false)
-                .accessibilityIdentifier("servers.computer")
-            NavigationLink(value: Route.browser) { Text("Agent browser").frame(maxWidth: .infinity) }
-                .buttonStyle(.quiet).controlSize(.large)
+            if onlyBrowser {
+                NavigationLink(value: Route.browser) { Text("Open the browser").frame(maxWidth: .infinity) }
+                    .buttonStyle(.pill).controlSize(.large)
+            } else {
+                NavigationLink(value: Route.computer) { Text("Open the screen").frame(maxWidth: .infinity) }
+                    .buttonStyle(.pill).controlSize(.large)
+                    .disabled(computer.value?.usable == false)
+                    .accessibilityIdentifier("servers.computer")
+                NavigationLink(value: Route.browser) { Text("Agent browser").frame(maxWidth: .infinity) }
+                    .buttonStyle(.quiet).controlSize(.large)
+            }
         }
     }
 
