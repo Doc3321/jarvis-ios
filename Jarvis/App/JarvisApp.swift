@@ -41,7 +41,7 @@ struct RootView: View {
         }
         .background(Theme.ground.ignoresSafeArea())
         .overlay { ToastOverlay() }
-        .task { if !Config.demo { LegacyCleanup.run() } }
+        .task { if !Config.demo { LegacyCleanup.run(); JarvisShortcuts.updateAppShortcutParameters() } }
         // The session ran out while the app was in use: sign in over the top, so nothing typed underneath is lost.
         .onReceive(NotificationCenter.default.publisher(for: .jarvisSignedOut)) { _ in
             if signedIn && !Config.demo { SignInAgain.show() }

@@ -43,6 +43,7 @@ enum DemoData {
     static func response(method: String, path: String, query: String?) -> String? {
         if method != "GET" {
             if path == "/api/messages" { return chatReply }
+            if path == "/api/messages/knew" { return #"{"kind":"news:agent.done","quiet":false,"message":"Noted, sir. Once more and I'll keep these for the morning brief."}"# }
             if path == "/api/media" { return #"{"id":"md2","status":"Stored","kind":"image","fileName":"photo.jpg","sizeBytes":120000,"created":true}"# }
             if path == "/api/team/demo" || path == "/api/team/runs" { return #"{"id":"tr1","status":"Queued","created":true}"# }
             return "{}"
@@ -130,13 +131,13 @@ enum DemoData {
     }
 
     private static let started = Date()
-    private struct Row: Encodable { let id, clientMessageId, role, text, channel, linksJson, createdAt: String }
+    private struct Row: Encodable { let id, clientMessageId, role, text, channel, linksJson, createdAt: String; var newsKind: String? = nil }
 
     static func chat(_ query: String?) -> String {
         let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         var rows: [Row] = []
-        func add(_ id: String, _ role: String, _ text: String, _ minutesAgo: Double, channel: String = "app", links: String = "[]", cid: String? = nil) {
-            rows.append(Row(id: id, clientMessageId: cid ?? id, role: role, text: text, channel: channel, linksJson: links, createdAt: f.string(from: started.addingTimeInterval(-minutesAgo * 60))))
+        func add(_ id: String, _ role: String, _ text: String, _ minutesAgo: Double, channel: String = "app", links: String = "[]", cid: String? = nil, news: String? = nil) {
+            rows.append(Row(id: id, clientMessageId: cid ?? id, role: role, text: text, channel: channel, linksJson: links, createdAt: f.string(from: started.addingTimeInterval(-minutesAgo * 60)), newsKind: news))
         }
         for i in 1...40 {
             add(String(format: "q%03d", i), "owner", "Old question \(i)", 7000 - Double(i) * 40)
@@ -147,7 +148,7 @@ enum DemoData {
         add("s3", "jarvis", "Done: Check the **demo shop** page\n\nThe page works on a phone.\n\n## What I checked\n- The form sends\n- The menu opens\n\n| Page | State |\n|---|---|\n| Home | fine |\n| Prices | slow |\n\n" + String(repeating: "More detail about the page and how it was tested. ", count: 30), 90, channel: "brief", links: #"[{"label":"Open the conversation with the agent","ref":"agent:t3"}]"#, cid: "agent:t3:report")
         add("s4", "jarvis", "Done: Sign in to the demo account\n\nI waited for the code.\n\nCOULD_NOT_FINISH\n\nNo code arrived.", 80, channel: "brief", links: #"[{"label":"Open","ref":"agent:t1"}]"#, cid: "agent:t1:report")
         add("s5", "jarvis", "Quiet morning, sir. Nothing needs you before noon.\n\n" + String(repeating: "There is one meeting later and the demo project moved forward. ", count: 14), 60, channel: "brief", cid: "morning:1")
-        add("s5b", "jarvis", "Last night's game went to the home team, sir. Nothing for you to do.", 45, channel: "brief", links: #"[{"label":"Full report","ref":"agent:t3"}]"#, cid: "agent:t3b:report")
+        add("s5b", "jarvis", "Last night's game went to the home team, sir. Nothing for you to do.", 45, channel: "brief", links: #"[{"label":"Full report","ref":"agent:t3"}]"#, cid: "agent:t3b:report", news: "news:agent.done")
         add("s6", "owner", "Thanks", 30)
         add("s7", "jarvis", "Any time, sir.", 29, links: "{broken")
         if let q = query, let before = q.split(separator: "=").last.flatMap({ API.parseDate(String($0)) }) {

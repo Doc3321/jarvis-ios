@@ -8,7 +8,9 @@ struct JarvisShortcuts: AppShortcutsProvider {
         AppShortcut(intent: InboxCountIntent(), phrases: ["What needs me in \(.applicationName)", "Check \(.applicationName)"], shortTitle: "What needs me", systemImageName: "tray.full")
         AppShortcut(intent: ApproveIntent(), phrases: ["Approve in \(.applicationName)", "Approve for \(.applicationName)"], shortTitle: "Approve", systemImageName: "checkmark")
         AppShortcut(intent: StartTaskIntent(), phrases: ["Start a \(.applicationName) task", "Give \(.applicationName) a task"], shortTitle: "Start a task", systemImageName: "play")
-        AppShortcut(intent: ProjectStatusIntent(), phrases: ["Project status in \(.applicationName)", "What's live in \(.applicationName)"], shortTitle: "Project status", systemImageName: "server.rack")
+        AppShortcut(intent: ProjectStatusIntent(), phrases: ["Project status in \(.applicationName)", "What's live in \(.applicationName)", "Is \(\.$project) live in \(.applicationName)"], shortTitle: "Project status", systemImageName: "server.rack")
+        AppShortcut(intent: OpenTaskIntent(), phrases: ["Show a task in \(.applicationName)", "Show \(\.$target) in \(.applicationName)"], shortTitle: "Show a task", systemImageName: "list.bullet")
+        AppShortcut(intent: TaskStatusIntent(), phrases: ["Task status in \(.applicationName)", "How is \(\.$task) going in \(.applicationName)"], shortTitle: "Task status", systemImageName: "clock")
         AppShortcut(intent: TeamResearchIntent(), phrases: ["Have the \(.applicationName) team research", "Ask the \(.applicationName) team"], shortTitle: "Team research", systemImageName: "person.3")
     }
 }

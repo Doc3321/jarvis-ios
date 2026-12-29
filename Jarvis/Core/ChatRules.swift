@@ -39,7 +39,7 @@ enum ChatRules {
         "booking": "Book it", "sign_up": "Sign up", "account_change": "Change it", "delete": "Delete it",
     ]
     private static let yesByAction: [String: String] = [
-        "fleet:deploy_app": "Put it live", "fleet:restart_app": "Restart it", "ops:restart_container": "Restart it",
+        "fleet:deploy_app": "Put it live", "fleet:restart_app": "Restart it", "fleet:cleanup": "Clear it", "fleet:run_command": "Run it", "fleet:delete_data": "Delete it", "fleet:security_change": "Run it", "ops:restart_container": "Restart it",
         "github:merge": "Merge it", "github:merge_release": "Merge it", "github:draft_pr": "Open the draft",
         "github:push_draft_pr": "Open the draft", "gmail:send": "Send it", "gmail:reply": "Send it", "gmail:reply_ask": "Send it",
         "gmail:draft": "Save the draft", "gmail:reply_draft": "Save the draft",
@@ -245,6 +245,15 @@ enum ChatRules {
         guard k.count >= 2 else { return nil }
         if let exact = names.first(where: { key($0) == k }) { return exact }
         return names.filter { key($0).hasPrefix(k) || (key($0).count >= 3 && k.contains(key($0))) }.min { $0.count < $1.count }
+    }
+
+    /// Which titles he can mean, best first (their places in the list): every word he said is in the title, or most of them.
+    static func matching(_ said: String, in titles: [String]) -> [Int] {
+        func words(_ s: String) -> [String] { s.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count >= 2 && !["the", "task", "my", "about", "for"].contains($0) } }
+        let asked = words(said)
+        guard !asked.isEmpty else { return [] }
+        let scored = titles.indices.map { i in (i, asked.filter { w in words(titles[i]).contains { $0.hasPrefix(w) } }.count) }
+        return scored.filter { $0.1 * 2 > asked.count }.sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0 < $1.0 }.prefix(8).map(\.0)
     }
 
     /// One project in a sentence Siri can say. `state` is the server's verdict; an unknown one is never called fine.
