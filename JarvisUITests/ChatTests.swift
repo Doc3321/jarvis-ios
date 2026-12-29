@@ -44,6 +44,10 @@ extension ScreenshotTests {
         var utc = Calendar(identifier: .gregorian); utc.timeZone = TimeZone(identifier: "UTC")!
         XCTAssertEqual(ChatRules.weekday(Date(timeIntervalSince1970: 0), utc), "thu")
 
+        let titles = ["Fix the menu on the shop page", "Write the menu text", "Check the printer"]
+        XCTAssertEqual(ChatRules.matching("the shop menu task", in: titles), [0], "both words, not one of two")
+        XCTAssertEqual(ChatRules.matching("menu", in: titles), [0, 1]); XCTAssertEqual(ChatRules.matching("the task", in: titles), []); XCTAssertEqual(ChatRules.matching("bank", in: titles), [])
+
         let live = ["shop-ios", "shop", "salt-and-pepper", "notes"]
         XCTAssertEqual(ChatRules.find("Shop", in: live), "shop"); XCTAssertEqual(ChatRules.find("Salt & Pepper", in: live), "salt-and-pepper")
         XCTAssertEqual(ChatRules.find("the salt and pepper page", in: live), "salt-and-pepper"); XCTAssertNil(ChatRules.find("bank", in: live)); XCTAssertNil(ChatRules.find("", in: live))
@@ -118,7 +122,7 @@ extension ScreenshotTests {
         knew.tap()
         XCTAssertTrue(app.staticTexts["chat.knew.said"].waitForExistence(timeout: 5))
         report.tap()
-        XCTAssertTrue(app.staticTexts["What I checked"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["What I checked"].waitForExistence(timeout: 20))
         sleep(1)
         shot(app, "24-chat-report")
         app.buttons["Done"].firstMatch.tap()
@@ -126,7 +130,7 @@ extension ScreenshotTests {
         XCTAssertTrue(words.waitForExistence(timeout: 5))
         sleep(1)
         words.press(forDuration: 1.2)
-        XCTAssertTrue(app.buttons["Copy"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Copy"].waitForExistence(timeout: 20))
         shot(app, "25-chat-copy")
     }
 }

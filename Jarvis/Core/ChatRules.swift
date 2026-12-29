@@ -247,6 +247,15 @@ enum ChatRules {
         return names.filter { key($0).hasPrefix(k) || (key($0).count >= 3 && k.contains(key($0))) }.min { $0.count < $1.count }
     }
 
+    /// Which titles he can mean, best first (their places in the list): every word he said is in the title, or most of them.
+    static func matching(_ said: String, in titles: [String]) -> [Int] {
+        func words(_ s: String) -> [String] { s.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count >= 2 && !["the", "task", "my", "about", "for"].contains($0) } }
+        let asked = words(said)
+        guard !asked.isEmpty else { return [] }
+        let scored = titles.indices.map { i in (i, asked.filter { w in words(titles[i]).contains { $0.hasPrefix(w) } }.count) }
+        return scored.filter { $0.1 * 2 > asked.count }.sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0 < $1.0 }.prefix(8).map(\.0)
+    }
+
     /// One project in a sentence Siri can say. `state` is the server's verdict; an unknown one is never called fine.
     static func sayProject(_ name: String, state: String, live: Bool?) -> String {
         if live == false { return "\(name) isn't answering right now." }
