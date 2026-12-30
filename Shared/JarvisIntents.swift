@@ -40,23 +40,31 @@ struct InboxCountIntent: AppIntent {
     }
 }
 
+/// One message from Jarvis, as its notification showed it.
+struct Notice: Equatable, Sendable {
+    let key: String, title: String, body: String
+    var text: String { [title, body].filter { !$0.isEmpty }.joined(separator: "\n") }
+    var aboutServers: Bool { ["ops:", "devops"].contains { key.hasPrefix($0) } }
+}
+
 /// Opens a screen from outside the view tree (intents, notifications, the Action button).
 @MainActor @Observable
 final class AppRouter {
     static let shared = AppRouter()
-    enum Destination: Equatable { case voice, inbox, talk, browser, computer, alert(id: String, deliveryId: String?), report(taskId: String) }
+    enum Destination: Equatable { case voice, inbox, talk, servers, notice(Notice), browser, computer, alert(id: String, deliveryId: String?), report(taskId: String) }
     var destination: Destination?
     func open(_ d: Destination) { destination = d }
     var alertTarget: (id: String, deliveryId: String?)? { if case .alert(let id, let deliveryId) = destination { return (id, deliveryId) }; return nil }
+    var notice: Notice? { if case .notice(let n) = destination { return n }; return nil }
     var reportTask: String? { if case .report(let id) = destination { return id }; return nil }
 
     /// Where a tapped update leads, from the message key the server sends: an agent's report opens that report, everything
-    /// else Jarvis wrote (briefs, routines, replies) is in the conversation. Nil: not an update.
-    nonisolated static func update(forKey key: String?) -> Destination? {
-        guard let key, !key.isEmpty else { return nil }
+    /// else Jarvis wrote (server alerts, briefs, routines) opens as that one message, starting with the words already on the phone.
+    nonisolated static func update(forKey key: String?, title: String = "", body: String = "") -> Destination? {
+        guard let key, !key.isEmpty else { return title.isEmpty && body.isEmpty ? nil : .notice(Notice(key: "", title: title, body: body)) }
         let parts = key.split(separator: ":")
         if parts.count == 3, parts[0] == "agent", parts[2] == "report", let id = uuid(String(parts[1])) { return .report(taskId: id) }
-        return .talk
+        return .notice(Notice(key: key, title: title, body: body))
     }
 
     /// The key carries the id without dashes; the API uses the dashed, lowercase form.

@@ -56,6 +56,7 @@ enum DemoData {
         case "/api/media": return #"{"uploads":[]}"#
         case "/api/group": return #"{"room":"group","available":true,"members":[{"key":"jarvis","name":"Jarvis"},{"key":"cmo","name":"CMO"}],"messages":[],"todayDone":false}"#
         case "/api/agent-tasks": return agentTasks
+        case "/api/lead-jobs": return leadJobs
         case "/api/computer/tasks": return computerTasks
         case "/api/computer": return #"{"configured":true,"enabled":true,"switchedOff":false,"control":{"state":"Idle"},"desktop":{"state":"ready"}}"#
         case "/api/ops": return ops
@@ -65,6 +66,7 @@ enum DemoData {
         case "/api/actions": return actions
         case "/api/asks": return "[]"
         case "/api/activity": return activity
+        case "/api/messages/one": return notice
         case "/api/messages": return longChat ? chat(query) : messages
         case "/api/goals": return goals
         case "/api/routines": return routines
@@ -100,6 +102,10 @@ enum DemoData {
                  {"kind":"research","title":"Industry radar: 3 new items","detail":"Two competitors shipped new pricing","at":"\(iso(300))","isFixture":true}],
      "commitments":[{"id":"c1","title":"Basketball practice","startUtc":"\(iso(-240))","endUtc":"\(iso(-330))","protected":true,"isFixture":true},
                     {"id":"c2","title":"Call with Sam","startUtc":"\(iso(-60))","endUtc":"\(iso(-90))","protected":false,"isFixture":true}]}
+    """ }
+
+    static var leadJobs: String { """
+    [{"id":"j1","title":"New prices on the shop and the landing page","goal":"Change the price to 49 on the shop and on the landing page, both live and checked.","status":"Waiting","turns":3,"createdAt":"\(iso(42))","updatedAt":"\(iso(3))","journal":"[2026-01-01 10:00] Both pages looked at. Two agents started, one for each page.\\n[2026-01-01 10:20] The landing page is live and shows 49. The basket in the shop still had the old price, so I sent that one back.\\n","helpers":[{"id":"t4","title":"Shop price","status":"Running"},{"id":"t3","title":"Landing page price","status":"Succeeded"}]}]
     """ }
 
     static var agentTasks: String { """
@@ -161,6 +167,9 @@ enum DemoData {
         return (try? JSONEncoder().encode(Array(rows.suffix(50)))).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
     }
 
+    static var notice: String { """
+    {"id":"m-notice","clientMessageId":"ops:demo","role":"jarvis","text":"Warning. The disk on the main server is 90% full\\nSince 12:30 UTC (4 h). 31 GB free of 290 GB.\\nLikely cause: old app versions from today's releases.\\nNext: I clear the versions nobody uses tonight.","channel":"brief","createdAt":"\(iso(300))"}
+    """ }
     static var messages: String { """
     [{"id":"m1","clientMessageId":"c1","role":"owner","text":"what's on my plate today?","channel":"app","createdAt":"\(iso(12))"},
      {"id":"m0","clientMessageId":"c0","role":"owner","text":"which one of these should I get?","channel":"app","linksJson":"[{\\"label\\":\\"photo.jpg\\",\\"ref\\":\\"media:md1\\"}]","createdAt":"\(iso(11))"},
