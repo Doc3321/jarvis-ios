@@ -44,8 +44,8 @@ jobs:
       fail-fast: false
       matrix:
         part:
-          - { name: tabs, tests: "test01_Tabs test02_Decision test05_TalkSend test05b_VoiceMessage" }
-          - { name: servers, tests: "test07_Servers test07b_AllServers test04_NewTaskAndTyping" }
+          - { name: tabs, tests: "test01_Tabs test02_Decision test05_TalkSend test05b_VoiceMessage test06_Notification" }
+          - { name: servers, tests: "test07_Servers test07b_AllServers test04_NewTaskAndTyping test09_LeadJob" }
           - { name: chat, tests: "test09_ChatRules test09b_ChatReading test09c_ChatRestart test09d_ChatReports" }
           - { name: control, tests: "test03_Control test08_Team test08_AppConnectors" }
     steps:

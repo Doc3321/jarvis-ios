@@ -31,6 +31,22 @@ final class ScreenshotTests: XCTestCase {
         }
     }
 
+    /// A tapped notification opens exactly that message, and leads on to the servers or the conversation.
+    func test06_Notification() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo"]
+        app.launchEnvironment["JARVIS_NOTICE"] = "ops:demo"
+        app.launch()
+        let text = app.staticTexts["notice.text"]
+        XCTAssertTrue(text.waitForExistence(timeout: 10))
+        let whole = expectation(for: NSPredicate(format: "label CONTAINS 'versions nobody uses'"), evaluatedWith: text)
+        wait(for: [whole], timeout: 5)
+        shot(app, "13-notification")
+        app.buttons["notice.servers"].tap()
+        XCTAssertTrue(app.navigationBars["Servers"].waitForExistence(timeout: 5))
+        XCTAssertFalse(text.exists)
+    }
+
     func test07_Servers() {
         let app = launch(tab: "servers", extra: ["-one-server"])
         XCTAssertTrue(app.buttons["servers.computer"].waitForExistence(timeout: 10))
@@ -63,6 +79,19 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(app.buttons["servers.restart"].waitForExistence(timeout: 5))
         sleep(1)
         shot(app, "15c-container")
+    }
+
+    func test09_LeadJob() {
+        let app = launch(tab: "agents")
+        let job = app.buttons["agents.job"].firstMatch
+        XCTAssertTrue(job.waitForExistence(timeout: 10))
+        sleep(1)
+        shot(app, "18-agents-jobs")
+        job.tap()
+        XCTAssertTrue(app.navigationBars["Job"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Landing page price"].waitForExistence(timeout: 5))
+        sleep(1)
+        shot(app, "18b-job")
     }
 
     func test08_Team() {

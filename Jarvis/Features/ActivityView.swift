@@ -5,6 +5,7 @@ struct AgentsView: View {
     @State private var tasks = Resource<[AgentTask]>("/api/agent-tasks")
     @State private var runs = Resource<[Run]>("/api/activity?limit=40")
     @State private var team = Resource<[TeamRunSummary]>("/api/team/runs")
+    @State private var jobs = Resource<[LeadJob]>("/api/lead-jobs")
     @State private var newTask = false
     @Binding var showControl: Bool
 
@@ -16,17 +17,19 @@ struct AgentsView: View {
                     if let e = tasks.error { ErrorBanner(text: e) }
                     let threads = AgentThread.build(tasks.value ?? [])
                     let open = threads.filter(\.active)
-                    if tasks.value != nil && open.isEmpty {
+                    if tasks.value != nil && open.isEmpty && !(jobs.value ?? []).contains(where: \.isOpen) {
                         EmptyState(symbol: "person.2", title: "No one is working", detail: "Give an agent a job and follow it here.")
                     }
                     Button { newTask = true } label: { Text("New task").frame(maxWidth: .infinity) }
                         .buttonStyle(.pill).controlSize(.large)
                         .accessibilityIdentifier("agents.new")
+                    jobSection("Jobs Jarvis leads", (jobs.value ?? []).filter(\.isOpen))
                     openSection("Waiting for you", open.filter { $0.stage == .waiting })
                     openSection("Working", open.filter { $0.stage == .working })
                     openSection("Queued", open.filter { $0.stage == .queued })
                     teamSection
                     links
+                    jobSection("Finished jobs", Array((jobs.value ?? []).filter { !$0.isOpen }.prefix(5)))
                     let done = Array(threads.filter { !$0.active }.prefix(12))
                     if !done.isEmpty {
                         SectionHeader(title: "Finished")
@@ -43,8 +46,8 @@ struct AgentsView: View {
             .toolbar { ControlButton(show: $showControl) }
             .navigationDestination(for: Route.self) { $0.view }
             .live(every: 8) {
-                async let a: Void = tasks.load(); async let c: Void = runs.load(); async let d: Void = team.load()
-                _ = await (a, c, d)
+                async let a: Void = tasks.load(); async let c: Void = runs.load(); async let d: Void = team.load(); async let j: Void = jobs.load()
+                _ = await (a, c, d, j)
             }
             .sheet(isPresented: $newTask) { NewTaskSheet().presentationDetents([.medium]) }
         }
@@ -54,6 +57,13 @@ struct AgentsView: View {
         if !list.isEmpty {
             SectionHeader(title: title, count: list.count)
             ForEach(list) { th in threadCard(th) }
+        }
+    }
+
+    @ViewBuilder private func jobSection(_ title: String, _ list: [LeadJob]) -> some View {
+        if !list.isEmpty {
+            SectionHeader(title: title, count: list.count)
+            ForEach(list) { j in NavigationLink { LeadJobView(id: j.id) } label: { LeadJobCard(job: j) }.buttonStyle(.plain).accessibilityIdentifier("agents.job") }
         }
     }
 

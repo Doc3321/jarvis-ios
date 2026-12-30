@@ -58,24 +58,35 @@ final class AppDelegate: NSObject, UIApplicationDelegate, PKPushRegistryDelegate
         return [.banner, .sound, .list]
     }
 
-    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        let info = response.notification.request.content.userInfo
+    /// With the completion handler on the main thread, not the async form: that one may finish on another thread, and iOS
+    /// closes the app for it just as it opens.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
+        Task { @MainActor in
+            await opened(response)
+            done()
+        }
+    }
+
+    @MainActor private func opened(_ response: UNNotificationResponse) async {
+        let content = response.notification.request.content
+        let info = content.userInfo
         if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
             let target: AppRouter.Destination
             if let incident = info["incidentId"] as? String {
                 target = .alert(id: incident, deliveryId: info["deliveryId"] as? String)
             } else if info["askId"] == nil, info["actionId"] == nil, let task = info["taskId"] as? String {
                 target = await Notifications.isComputerTask(task) ? .computer : .browser
-            } else if info["askId"] == nil, info["actionId"] == nil, let update = AppRouter.update(forKey: info["key"] as? String) {
+            } else if info["askId"] == nil, info["actionId"] == nil, let update = AppRouter.update(forKey: info["key"] as? String, title: content.title, body: content.body) {
                 target = update           // a report or a message from Jarvis: it is not in the Inbox
             } else {
                 target = .inbox           // approvals and questions: the card is in the Inbox
             }
-            await MainActor.run { AppRouter.shared.open(target); Refresh.shared.bump() }
+            AppRouter.shared.open(target)
+            Refresh.shared.bump()
             return
         }
         await Notifications.handle(action: response.actionIdentifier, userInfo: info)
-        await MainActor.run { Refresh.shared.bump() }
+        Refresh.shared.bump()
     }
 
     func pushRegistry(_ registry: PKPushRegistry, didInvalidatePushTokenFor type: PKPushType) {}

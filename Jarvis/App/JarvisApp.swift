@@ -41,6 +41,7 @@ struct RootView: View {
         }
         .background(Theme.ground.ignoresSafeArea())
         .overlay { ToastOverlay() }
+        .task { if Config.demo, let key = ProcessInfo.processInfo.environment["JARVIS_NOTICE"], let d = AppRouter.update(forKey: key, title: "Warning. The disk is 90% full") { router.open(d) } }
         .task { if !Config.demo { LegacyCleanup.run(); JarvisShortcuts.updateAppShortcutParameters() } }
         // The session ran out while the app was in use: sign in over the top, so nothing typed underneath is lost.
         .onReceive(NotificationCenter.default.publisher(for: .jarvisSignedOut)) { _ in
@@ -53,6 +54,8 @@ struct RootView: View {
             // Approvals and questions live in the Inbox: a tapped notification goes there.
             if router.destination == .inbox { showControl = false; tab = "inbox"; router.destination = nil }
             if router.destination == .talk { showControl = false; tab = "talk"; router.destination = nil }
+            if router.destination == .servers { showControl = false; tab = "servers"; router.destination = nil }
+            if router.notice != nil { showControl = false }
         }
         .sheet(isPresented: Binding(get: { signedIn && router.destination == .voice }, set: { if !$0 { router.destination = nil; quickVoice.cancel() } })) {
             VoiceSheet(voice: quickVoice)
@@ -68,6 +71,10 @@ struct RootView: View {
                         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { router.destination = nil } } }
                 }
             }
+        }
+        // Any other tapped notification: that one message, whole.
+        .sheet(isPresented: Binding(get: { signedIn && router.notice != nil }, set: { if !$0, router.notice != nil { router.destination = nil } })) {
+            if let n = router.notice { NoticeView(notice: n) }
         }
         // A tapped agent update: that agent's full report.
         .sheet(isPresented: Binding(get: { signedIn && router.reportTask != nil }, set: { if !$0 { router.destination = nil } })) {
